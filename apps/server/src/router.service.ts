@@ -33,7 +33,7 @@ import {
 import { POLICY_ENGINE } from "./rbac.module.js";
 import { MAVIO_CONFIG } from "./config.module.js";
 import { DEFAULT_MAX_RESULT_CHARS, capResultText } from "./result-cap.js";
-import { annotationsForEffect, resolveToolEffect } from "./tool-effect.js";
+import { annotationsForEffect, resolveToolEffect, type ToolEffect } from "./tool-effect.js";
 import { ToolSearchIndex, type SearchHit, type SearchOptions, type SearchableTool } from "./meta-tools/search.js";
 import { MetaToolArgumentError, isDiscoveryTool, runDiscoveryTool, type DiscoveryDeps } from "./meta-tools/discovery.js";
 import { METRICS } from "./observability.module.js";
@@ -182,6 +182,47 @@ export class RouterService implements OnModuleInit {
       principal,
       sessionId,
     );
+  }
+
+  /**
+   * ADR-030 Space gateway: tools the principal may actually invoke. Unlike
+   * `tools/list` this is filtered by RBAC, Space grant scope and, for Space
+   * principals, the effect ceiling — a tool is listed only if a call would pass.
+   */
+  async listVisibleTools(
+    principal: Principal | undefined,
+    filter: { server?: string } = {},
+  ): Promise<VisibleTool[]> {
+    const servers = (await this.loadServers()).filter((s) => !filter.server || s.id === filter.server);
+    const space = spaceContextOf(principal?.attributes);
+    const out: VisibleTool[] = [];
+    for (const s of servers) {
+      if (s.approvalStatus && s.approvalStatus !== "approved") continue;
+      const caps = await this.loadCapabilities(s.id);
+      const metadata = s.metadata as Record<string, unknown> | undefined;
+      for (const t of caps?.tools ?? []) {
+        const effect = resolveToolEffect(t, metadata);
+        if (space && !spaceEffectAllows(space, effect).allowed) continue;
+        if (!(await this.authorizeTool(principal, s, t.name)).allowed) continue;
+        out.push({
+          name: `${s.id}.${t.name}`,
+          server: s.id,
+          tool: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema as Record<string, unknown>,
+          effect,
+        });
+      }
+    }
+    return out;
+  }
+
+  /** One visible tool by `serverId.toolName`, or null when hidden or unknown. */
+  async describeVisibleTool(principal: Principal | undefined, fqName: string): Promise<VisibleTool | null> {
+    const dot = fqName.indexOf(".");
+    if (dot <= 0) return null;
+    const tools = await this.listVisibleTools(principal, { server: fqName.slice(0, dot) });
+    return tools.find((t) => t.name === fqName) ?? null;
   }
 
   private async listAllTools(): Promise<Array<ToolDefinition & { server: string }>> {
@@ -579,6 +620,15 @@ export class RouterService implements OnModuleInit {
       if (session) await session.close().catch(() => undefined);
     }
   }
+}
+
+export interface VisibleTool {
+  name: string;
+  server: string;
+  tool: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+  effect: ToolEffect;
 }
 
 function errorFrame(id: MCPFrame["id"], code: number, message: string): MCPFrame {
