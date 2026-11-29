@@ -33,10 +33,21 @@ interface PublicProvider {
   displayName: string;
   loginUrl: string;
   type: "oidc" | "local";
+  /** Well-known identity provider, so the console can show its sign-in button. */
+  brand?: "google";
 }
 
 function toPublic(p: OidcProvider): PublicProvider {
-  return { id: p.id, displayName: p.displayName, loginUrl: `/auth/${p.id}/login`, type: "oidc" };
+  const brand = isGoogleIssuer(p.issuerUrl) ? "google" : undefined;
+  return { id: p.id, displayName: p.displayName, loginUrl: `/auth/${p.id}/login`, type: "oidc", ...(brand ? { brand } : {}) };
+}
+
+function isGoogleIssuer(issuer: string): boolean {
+  try {
+    return new URL(issuer).hostname === "accounts.google.com";
+  } catch {
+    return false;
+  }
 }
 
 @Controller()
