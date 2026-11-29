@@ -53,6 +53,7 @@ import { LocalAuthModule } from "./local-auth.module.js";
 import { LocalAuthController } from "./local-auth.controller.js";
 import { SpaceOAuthController } from "./space-oauth.controller.js";
 import { SpaceGatewayController } from "./space-gateway.controller.js";
+import { SpaceAdminController } from "./space-admin.controller.js";
 
 class AppBootstrapService implements OnModuleInit {
   constructor(
@@ -109,6 +110,7 @@ class AppBootstrapService implements OnModuleInit {
     McpSessionsController,
     SpaceOAuthController,
     SpaceGatewayController,
+    SpaceAdminController,
   ],
   providers: [
     RouterService,
@@ -132,7 +134,9 @@ class AppBootstrapService implements OnModuleInit {
       useFactory: (): EventConsumerRegistry => new EventConsumerRegistry(),
     },
     AppBootstrapService,
-    McpSessionStore,
+    // Factory, not a class provider: the constructor takes a plain options
+    // object, which Nest would otherwise try to inject as `Object`.
+    { provide: McpSessionStore, useFactory: (): McpSessionStore => new McpSessionStore() },
   ],
 })
 export class AppModule {}

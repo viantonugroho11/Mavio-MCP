@@ -50,15 +50,15 @@ export default async function TracesPage({
   return (
     <section>
       <div className="flex items-baseline justify-between">
-        <Link href={`/servers/${encodeURIComponent(id)}`} className="text-xs font-mono uppercase tracking-widest text-muted hover:text-ink">
-          ← Server
+        <Link href={`/servers/${encodeURIComponent(id)}`} className="text-sm font-semibold text-ink hover:text-ink">
+          Server
         </Link>
-        <Link href={`/servers/${encodeURIComponent(id)}/history`} className="text-xs font-mono uppercase tracking-widest text-accent hover:underline">
-          History →
+        <Link href={`/servers/${encodeURIComponent(id)}/history`} className="text-xs text-accent hover:underline">
+          History
         </Link>
       </div>
 
-      <h1 className="font-display text-3xl italic mt-4">Traces</h1>
+      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mt-4">Traces</h1>
       <p className="font-mono text-xs text-muted mt-1">{id}</p>
 
       {/* Filters */}
@@ -134,7 +134,7 @@ export default async function TracesPage({
                   href={`/servers/${encodeURIComponent(id)}/traces/${encodeURIComponent(trace.id)}`}
                   className="text-xs font-mono text-accent hover:underline text-right"
                 >
-                  view →
+                  view
                 </Link>
               </div>
             ))}

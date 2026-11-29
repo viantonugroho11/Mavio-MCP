@@ -58,6 +58,7 @@ export {
   type SpaceAppStatus,
   type CreateSpaceAppInput,
   type SpaceGrant,
+  type SpaceAppSecretInfo,
   type IssuedSpaceToken,
   type ResolvedSpaceToken,
 } from "./space-repo.js";

@@ -6,6 +6,7 @@ import type { RbacRepository, SpaceRepository } from "@mavio/registry";
 import { SPACE_TOKEN_PREFIX } from "@mavio/registry";
 import type { SessionStore } from "./session.store.js";
 import { mtlsPrincipal, trustedHeaderPrincipal } from "./federated-auth.js";
+import { authMode, singleUserPrincipal } from "./auth-mode.js";
 
 export interface ResolveOptions {
   strict?: boolean;
@@ -72,6 +73,9 @@ export async function resolvePrincipalFromRequest(
       return { id: stored.id, type: stored.type, workspaceId: stored.workspaceId, scopes: [] };
     }
   }
+  // Single-user mode: no credential at all means the owner. A credential that
+  // was sent but did not match is still an error below.
+  if (!token && authMode() === "single") return singleUserPrincipal();
   if (!adminKey) {
     return { id: "dev", type: "service", workspaceId: "default", scopes: ["*"] };
   }

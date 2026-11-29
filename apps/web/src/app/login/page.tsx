@@ -3,6 +3,7 @@ import { LocalLoginForm } from "@/components/local-login-form";
 
 export const dynamic = "force-dynamic";
 
+/** Multi-user sign-in. Stands alone: no navigation before sign-in. */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -17,75 +18,74 @@ export default async function LoginPage({
   }
   const { return_to } = await searchParams;
   const returnTo = return_to ?? "/";
+  const local = providers.filter((p) => p.type === "local");
+  const sso = providers.filter((p) => p.type !== "local");
 
   return (
-    <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center">
-      <div className="w-full max-w-sm">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <span className="font-display text-3xl italic tracking-tight text-ink">
-            Mavio<span className="text-bronze">·</span>MCP
-          </span>
-          <p className="mt-2 text-sm text-muted">Sign in to continue to the console.</p>
+    <div className="min-h-screen grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <section className="bg-ink text-ground px-8 py-10 lg:px-14 lg:py-14 flex flex-col">
+        <div className="flex items-center gap-2.5">
+          <svg width="26" height="26" viewBox="0 0 22 22" aria-hidden="true">
+            <circle cx="7" cy="11" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
+            <circle cx="7" cy="11" r="1.75" fill="#5FC3BE" />
+            <path d="M12 11h4.5a3.5 3.5 0 0 0 3.5-3.5V3" fill="none" stroke="#5FC3BE" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <span className="text-xl font-bold tracking-tight">Mavio</span>
         </div>
+        <div className="mt-16 lg:mt-auto max-w-md">
+          <p className="text-[2rem] lg:text-[2.5rem] leading-[1.1] font-bold tracking-tight">
+            Every tool your agents use, behind one endpoint.
+          </p>
+          <p className="mt-5 text-[1.0625rem] leading-relaxed text-ground/70">
+            Mavio connects your APIs, databases and MCP servers, checks who may call what, and records every call.
+          </p>
+        </div>
+      </section>
 
-        {/* Card */}
-        <div className="rounded-xl border border-rule bg-panel shadow-card p-6">
-          <h1 className="text-base font-semibold text-ink mb-1">Choose a provider</h1>
-          <p className="text-sm text-muted mb-5">Select an identity provider to authenticate.</p>
+      <section className="flex items-center px-6 py-12 lg:px-16 bg-ground">
+        <div className="w-full max-w-sm mx-auto lg:mx-0">
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Sign in</h1>
+          <p className="mt-1.5 text-muted">Use the account your workspace admin gave you.</p>
 
           {error && (
-            <div className="mb-4 rounded-lg border border-danger/20 bg-danger-muted px-4 py-3 text-sm text-danger">
-              Failed to load providers: {error}
+            <p role="alert" className="mt-6 rounded border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger">
+              Couldn’t reach the Mavio server. Check that it’s running at {API_URL}, then reload this page.
+            </p>
+          )}
+
+          {!error && providers.length === 0 && (
+            <p className="mt-6 rounded border border-rule bg-panel px-4 py-3 text-sm text-muted">
+              No sign-in method is set up yet. An admin can add local users with{" "}
+              <code className="font-mono text-[0.8125rem] text-ink">POST /api/auth/local/users</code>, or run Mavio
+              with <code className="font-mono text-[0.8125rem] text-ink">MAVIO_AUTH_MODE=single</code> to skip sign-in.
+            </p>
+          )}
+
+          {local.length > 0 && (
+            <div className="mt-8">
+              <LocalLoginForm returnTo={returnTo} />
             </div>
           )}
 
-          {providers.length === 0 && !error && (
-            <div className="rounded-lg bg-ground border border-rule px-4 py-4 text-sm text-muted">
-              No auth providers configured. An admin can add OIDC at{" "}
-              <code className="text-ink font-mono text-xs">PUT /api/auth/providers/:id</code>{" "}
-              or local users at{" "}
-              <code className="text-ink font-mono text-xs">POST /api/auth/local/users</code>.
-            </div>
-          )}
-
-          <ul className="flex flex-col gap-2">
-            {providers.map((p) => {
-              if (p.type === "local") {
-                return (
+          {sso.length > 0 && (
+            <div className="mt-8">
+              {local.length > 0 && <p className="text-sm text-muted mb-3">Or continue with</p>}
+              <ul className="space-y-2">
+                {sso.map((p) => (
                   <li key={p.id}>
-                    <div className="px-4 py-4 rounded-lg border border-rule bg-ground">
-                      <p className="text-sm font-medium text-ink mb-1">{p.displayName}</p>
-                      <LocalLoginForm returnTo={returnTo} />
-                    </div>
-                  </li>
-                );
-              }
-              const href = `${API_URL}${p.loginUrl}?return_to=${encodeURIComponent(returnTo)}`;
-              return (
-                <li key={p.id}>
-                  <a
-                    href={href}
-                    className="flex items-center justify-between px-4 py-3 rounded-lg border border-rule bg-ground hover:border-accent/40 hover:bg-accent-muted transition-all group"
-                  >
-                    <span className="text-sm font-medium text-ink group-hover:text-accent transition-colors">
+                    <a
+                      href={`${API_URL}${p.loginUrl}?return_to=${encodeURIComponent(returnTo)}`}
+                      className="flex items-center justify-center w-full rounded border border-rule bg-panel px-4 py-2.5 text-[0.9375rem] font-medium text-ink hover:border-ink/40 transition-colors"
+                    >
                       {p.displayName}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
-                        {p.id}
-                      </span>
-                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="text-muted group-hover:text-accent transition-colors">
-                        <path d="M5 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </div>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

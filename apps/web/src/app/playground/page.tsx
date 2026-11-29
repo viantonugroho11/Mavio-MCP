@@ -50,14 +50,14 @@ export default function PlaygroundPage(): JSX.Element {
       {/* Header */}
       <div className="flex items-start justify-between mb-8">
         <div>
-          <h1 className="font-display text-3xl italic text-ink mb-1">Playground</h1>
+          <h1 className="text-[2rem] leading-tight font-bold tracking-tight text-ink mb-1">Playground</h1>
           <p className="text-sm text-muted">Invoke tools interactively against registered servers.</p>
         </div>
         <Link
           href="/playground/history"
-          className="px-3 py-1.5 rounded border border-rule text-xs font-mono uppercase tracking-widest text-muted hover:text-ink hover:border-ink/30 transition-colors"
+          className="px-3 py-1.5 rounded border border-rule text-sm font-semibold text-ink hover:text-ink hover:border-ink/30 transition-colors"
         >
-          History →
+          History
         </Link>
       </div>
 
@@ -72,7 +72,7 @@ export default function PlaygroundPage(): JSX.Element {
       <div className="rounded-lg border border-rule bg-panel p-5 mb-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-muted mb-1.5">
+            <label className="block text-xs font-medium text-muted mb-1.5">
               Server
             </label>
             <select
@@ -87,7 +87,7 @@ export default function PlaygroundPage(): JSX.Element {
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-muted mb-1.5">
+            <label className="block text-xs font-medium text-muted mb-1.5">
               Tool
             </label>
             <select
@@ -109,7 +109,7 @@ export default function PlaygroundPage(): JSX.Element {
         )}
 
         <div>
-          <label className="block text-[10px] font-mono uppercase tracking-widest text-muted mb-1.5">
+          <label className="block text-xs font-medium text-muted mb-1.5">
             Arguments (JSON)
           </label>
           <textarea
@@ -144,7 +144,7 @@ export default function PlaygroundPage(): JSX.Element {
       {result && (
         <div className="mt-6">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-mono uppercase tracking-widest text-muted">Response</span>
+            <span className="text-sm font-semibold text-ink">Response</span>
           </div>
           <pre className="rounded-lg bg-panel border border-rule p-5 text-xs font-mono overflow-x-auto whitespace-pre-wrap scrollbar-thin leading-relaxed">
             {result}

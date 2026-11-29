@@ -1,4 +1,5 @@
 import { Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { authMode, singleUserPrincipal } from "./auth-mode.js";
 import type { Request, Response } from "express";
 import { generators } from "openid-client";
 import { parse as parseCookie, serialize as serializeCookie } from "cookie";
@@ -214,6 +215,10 @@ export class LoginController {
 
   @Get("me")
   async me(@Req() req: Request, @Res() res: Response): Promise<void> {
+    if (authMode() === "single") {
+      res.json({ principal: singleUserPrincipal(), displayName: "Owner", providerId: "single-user", expiresAt: null, authMode: "single" });
+      return;
+    }
     const sid = readSidCookie(req);
     if (!sid) {
       res.status(401).json({ error: "no session" });
@@ -236,6 +241,7 @@ export class LoginController {
       displayName: data.displayName,
       providerId: data.providerId,
       expiresAt: data.expiresAt,
+      authMode: "multi",
     });
   }
 }

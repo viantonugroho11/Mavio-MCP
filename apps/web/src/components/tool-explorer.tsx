@@ -61,7 +61,7 @@ export function ToolExplorer({
                 )}
               </div>
               <details className="mt-2" open={filtered.length <= 5}>
-                <summary className="text-xs font-mono uppercase tracking-widest text-muted cursor-pointer">
+                <summary className="text-sm font-semibold text-ink cursor-pointer">
                   input schema
                 </summary>
                 <div className="mt-2 bg-panel p-3">

@@ -4,7 +4,9 @@ import { Registry } from "@mavio/registry";
 import { REGISTRY } from "./registry.module.js";
 import { InspectorController } from "./inspector.controller.js";
 
-export const INSPECTOR_SERVICE = Symbol("INSPECTOR_SERVICE");
+import { INSPECTOR_SERVICE } from "./inspector.tokens.js";
+
+export { INSPECTOR_SERVICE };
 
 @Module({
   controllers: [InspectorController],

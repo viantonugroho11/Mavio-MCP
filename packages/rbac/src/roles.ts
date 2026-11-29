@@ -24,6 +24,8 @@ export const BUILTIN_ROLES: Role[] = [
       { action: Actions.EventRouteSubmit, scope: {}, effect: "allow" },
       { action: Actions.EventRouteApprove, scope: {}, effect: "allow" },
       { action: Actions.EventPublish, scope: {}, effect: "allow" },
+      { action: Actions.SpaceAppCreate, scope: {}, effect: "allow" },
+      { action: Actions.SpaceAppApprove, scope: {}, effect: "allow" },
     ],
   },
   {
@@ -36,6 +38,7 @@ export const BUILTIN_ROLES: Role[] = [
       { action: Actions.ServerInvoke, scope: {}, effect: "allow" },
       { action: Actions.ToolInvoke, scope: {}, effect: "allow" },
       { action: Actions.EventRouteSubmit, scope: {}, effect: "allow" },
+      { action: Actions.SpaceAppCreate, scope: {}, effect: "allow" },
     ],
   },
   {

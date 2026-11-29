@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import { authMode } from "./auth-mode.js";
 
 const SESSION_COOKIE = "mavio_sid";
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -24,11 +25,16 @@ export function csrfProtection() {
 
     const cookieHeader = req.headers.cookie ?? "";
     const hasSessionCookie = cookieHeader.split(";").some((c) => c.trim().startsWith(`${SESSION_COOKIE}=`));
-    if (!hasSessionCookie) return next(); // API-key auth path — no CSRF risk.
+    // Single-user mode: a request with no credential acts as the owner, so a
+    // browser on any other site could act as the owner too. Treat it like a
+    // session request. Non-browser clients send no Origin and pass through.
+    const ambientOwner = authMode() === "single" && !req.headers.authorization;
+    if (!hasSessionCookie && !ambientOwner) return next(); // API-key auth path — no CSRF risk.
 
     const origin = (req.headers.origin as string | undefined) ?? "";
     const referer = (req.headers.referer as string | undefined) ?? "";
     const check = origin || referer;
+    if (!check && ambientOwner && !hasSessionCookie) return next();
     if (!check) {
       res.status(403).json({
         statusCode: 403,
@@ -37,7 +43,7 @@ export function csrfProtection() {
       return;
     }
 
-    if (isTrustedOrigin(check, configured)) return next();
+    if (isTrustedOrigin(check, trustedOrigins(configured))) return next();
 
     res.status(403).json({
       statusCode: 403,
@@ -61,4 +67,35 @@ export function isTrustedOrigin(headerValue: string, configured: string[]): bool
   } catch {
     return false;
   }
+}
+
+/** Configured origins, plus the console origin from `MAVIO_WEB_URL` when set. */
+export function trustedOrigins(configured: string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  const out = [...configured];
+  if (env.MAVIO_WEB_URL) {
+    try {
+      out.push(new URL(env.MAVIO_WEB_URL).origin);
+    } catch {
+      // ignore malformed MAVIO_WEB_URL
+    }
+  }
+  return out;
+}
+
+/**
+ * CORS origin policy. Multi-user mode keeps reflecting any origin (session
+ * cookies are SameSite=lax and unsafe requests pass the CSRF check above). In
+ * single-user mode an uncredentialed read would return the owner's data to any
+ * site, so only trusted origins may read responses.
+ */
+export function corsOrigin(env: NodeJS.ProcessEnv = process.env) {
+  if (authMode(env) !== "single") return true;
+  const configured = (env.MAVIO_TRUSTED_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const trusted = trustedOrigins(configured, env);
+  return (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void): void => {
+    cb(null, !origin || isTrustedOrigin(origin, trusted));
+  };
 }

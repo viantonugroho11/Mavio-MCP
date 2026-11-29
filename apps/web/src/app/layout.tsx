@@ -1,29 +1,22 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Nav } from "@/components/nav";
+import { JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
+import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
+const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "Mavio-MCP Console",
-  description: "MCP registry, router, playground, inspector.",
+  title: "Mavio console",
+  description: "Connect your AI agents to every tool through one endpoint.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <html lang="en">
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body className="font-sans antialiased">
-        <div className="min-h-screen flex flex-col">
-          <Nav />
-          <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-10">
-            {children}
-          </main>
-          <footer className="border-t border-rule px-6 py-4">
-            <div className="max-w-5xl mx-auto flex items-center justify-between">
-              <span className="text-xs text-subtle">Mavio·MCP Console</span>
-              <span className="font-mono text-[10px] uppercase tracking-widest text-bronze">v0.1.0-mvp</span>
-            </div>
-          </footer>
-        </div>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

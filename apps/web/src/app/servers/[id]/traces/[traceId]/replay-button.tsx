@@ -24,7 +24,7 @@ export function ReplayButton({ traceId }: { traceId: string }): JSX.Element {
       <button
         onClick={handleReplay}
         disabled={state === "loading"}
-        className="text-xs font-mono uppercase tracking-widest px-3 py-1.5 border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 rounded transition-colors"
+        className="text-xs px-3 py-1.5 border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 rounded transition-colors"
       >
         {state === "loading" ? "Replaying…" : "Replay ↺"}
       </button>
