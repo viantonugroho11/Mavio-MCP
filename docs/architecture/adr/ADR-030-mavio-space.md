@@ -206,11 +206,27 @@ revokes all tokens of the grant without removing consent. TTLs:
 `MAVIO_SPACE_ACCESS_TTL` (900 s), `MAVIO_SPACE_REFRESH_TTL` (30 d),
 `MAVIO_SPACE_CODE_TTL` (60 s).
 
+Item 4 landed in `apps/server/src/space-gateway.ts` + `space-gateway.controller.ts`.
+`/space/v1` accepts only `mst_*` bearer tokens: no session cookies (no CSRF
+surface) and no `mk_*` keys, which keep using `/mcp`. Listing and describing
+need `tools:read`; invoking does not. `RouterService.listVisibleTools` filters by
+RBAC, grant scope and effect ceiling, so a listed tool is one a call would pass.
+Invoke runs `RouterService.invokeAndReturn`. Router codes map to HTTP (`-32003`
+403, `-32001` 404, `-32602` 422, `-32011`/`-32029` 429, `-32002`/`-32020` 409,
+`-32010` 503, `-32000` 502), and a tool that ran but failed is `200` with
+`isError: true`. The router has no input-schema validation, so `422` only covers
+a non-object body. `Idempotency-Key` is optional for every effect, not only
+write/destructive. It is stored in Redis per (app, user) for 24 h with a SET NX
+pending marker, and it is fingerprinted on tool + canonical args, so reusing a
+key with different input returns `422`. `5xx` and `429` results are not stored,
+so a retry runs again. `traceId` is not returned yet: the router does not expose
+it.
+
 ## Action Items
 1. [x] Migration: `space_apps`, `space_app_secrets`, `space_grants`, `space_tokens`; repositories in `@mavio/registry`.
 2. [x] Guard: resolve `azp` JWT to `{ principal, app, grant }`; effective-permission check (RBAC ∧ scope ∧ effect ∧ app active).
 3. [x] OAuth endpoints: authorize (consent UI), token (code+PKCE, client_credentials, refresh rotation), revoke.
-4. [ ] REST gateway `/space/v1/tools*` over `RouterService.callTool` + HTTP error mapping + `Idempotency-Key`.
+4. [x] REST gateway `/space/v1/tools*` over `RouterService.callTool` + HTTP error mapping + `Idempotency-Key`.
 5. [ ] Audit/metrics: add `appId`, `grantId` to `tool.invoke` events and Prometheus labels.
 6. [ ] OpenAPI 3.1 generation from the visible catalog.
 7. [ ] Web UI: Space admin pages + My Apps page.

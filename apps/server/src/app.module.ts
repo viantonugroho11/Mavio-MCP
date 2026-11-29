@@ -52,6 +52,7 @@ import { TraceController } from "./trace.controller.js";
 import { LocalAuthModule } from "./local-auth.module.js";
 import { LocalAuthController } from "./local-auth.controller.js";
 import { SpaceOAuthController } from "./space-oauth.controller.js";
+import { SpaceGatewayController } from "./space-gateway.controller.js";
 
 class AppBootstrapService implements OnModuleInit {
   constructor(
@@ -107,6 +108,7 @@ class AppBootstrapService implements OnModuleInit {
     LocalAuthController,
     McpSessionsController,
     SpaceOAuthController,
+    SpaceGatewayController,
   ],
   providers: [
     RouterService,
