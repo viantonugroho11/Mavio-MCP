@@ -37,12 +37,18 @@ export class LoginController {
     @Query("return_to") returnTo: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const provider = await this.clients.getProvider(providerId);
-    if (!provider.enabled) {
-      res.status(404).json({ error: "provider not enabled" });
+    let provider: Awaited<ReturnType<OidcClientCache["getProvider"]>>;
+    let client: Awaited<ReturnType<OidcClientCache["getClient"]>>;
+    try {
+      provider = await this.clients.getProvider(providerId);
+      if (!provider.enabled) throw new Error("provider not enabled");
+      client = await this.clients.getClient(provider);
+    } catch (err) {
+      console.warn(`[oidc] login ${providerId} unavailable:`, err instanceof Error ? err.message : err);
+      res.redirect(302, consoleUrl("/login?error=provider_unavailable"));
       return;
     }
-    const client = await this.clients.getClient(provider);
+    const hd = this.policies.hdHintFor(providerId);
 
     const state = generators.state();
     const nonce = generators.nonce();
@@ -63,6 +69,7 @@ export class LoginController {
       nonce,
       code_challenge: codeChallenge,
       code_challenge_method: "S256",
+      ...(hd ? { hd } : {}),
     });
     res.redirect(302, url);
   }
@@ -73,25 +80,50 @@ export class LoginController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const provider = await this.clients.getProvider(providerId);
-    const client = await this.clients.getClient(provider);
+    const fail = (code: LoginErrorCode, detail?: unknown): void => {
+      if (detail !== undefined) {
+        console.warn(`[oidc] callback ${providerId} failed (${code}):`, detail instanceof Error ? detail.message : detail);
+      }
+      res.redirect(302, consoleUrl(`/login?error=${code}`));
+    };
+
+    let provider: Awaited<ReturnType<OidcClientCache["getProvider"]>>;
+    let client: Awaited<ReturnType<OidcClientCache["getClient"]>>;
+    try {
+      provider = await this.clients.getProvider(providerId);
+      client = await this.clients.getClient(provider);
+    } catch (err) {
+      fail("provider_unavailable", err);
+      return;
+    }
     const params = client.callbackParams(req);
 
+    // The IdP sent the user back with an error, e.g. they cancelled consent.
+    if (params.error) {
+      fail(params.error === "access_denied" ? "access_denied" : "idp_error", `${params.error} ${params.error_description ?? ""}`);
+      return;
+    }
     if (!params.state) {
-      res.status(400).json({ error: "missing state" });
+      fail("state_invalid", "missing state");
       return;
     }
     const stored = await this.sessions.consumeState(params.state);
     if (!stored || stored.providerId !== providerId) {
-      res.status(400).json({ error: "state mismatch or expired" });
+      fail("state_invalid", "state mismatch or expired");
       return;
     }
 
-    const tokenSet = await client.callback(provider.redirectUri, params, {
-      state: stored.state,
-      nonce: stored.nonce,
-      code_verifier: stored.codeVerifier,
-    });
+    let tokenSet: Awaited<ReturnType<typeof client.callback>>;
+    try {
+      tokenSet = await client.callback(provider.redirectUri, params, {
+        state: stored.state,
+        nonce: stored.nonce,
+        code_verifier: stored.codeVerifier,
+      });
+    } catch (err) {
+      fail("token_exchange_failed", err);
+      return;
+    }
 
     const claims = tokenSet.claims();
 
@@ -113,7 +145,7 @@ export class LoginController {
         metadata: { reason: admission.reason, email: admission.email },
         ip: clientIp(req),
       });
-      res.status(admission.reason === "missing_subject" ? 400 : 403).json({ error: admission.reason });
+      fail(admission.reason);
       return;
     }
 
@@ -149,7 +181,7 @@ export class LoginController {
         metadata: { reason: "role_sync_failed", email },
         ip: clientIp(req),
       });
-      res.status(500).json({ error: "role_sync_failed" });
+      fail("role_sync_failed");
       return;
     }
 
@@ -210,7 +242,7 @@ export class LoginController {
         maxAge: this.ttlSeconds,
       }),
     );
-    res.redirect(302, stored.returnTo);
+    res.redirect(302, consoleUrl(stored.returnTo));
   }
 
   @Post("logout")
@@ -272,6 +304,32 @@ export class LoginController {
       expiresAt: data.expiresAt,
       authMode: "multi",
     });
+  }
+}
+
+/** Codes the console's sign-in page knows how to explain. */
+export type LoginErrorCode =
+  | "missing_subject"
+  | "email_unverified"
+  | "domain_not_allowed"
+  | "role_sync_failed"
+  | "access_denied"
+  | "idp_error"
+  | "state_invalid"
+  | "token_exchange_failed"
+  | "provider_unavailable";
+
+/**
+ * Absolute URL on the web console when `MAVIO_WEB_URL` is set (console and API
+ * on different origins), else the bare path. `path` is always a safe relative path.
+ */
+export function consoleUrl(path: string, env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.MAVIO_WEB_URL;
+  if (!base) return path;
+  try {
+    return new URL(path, new URL(base).origin).toString();
+  } catch {
+    return path;
   }
 }
 

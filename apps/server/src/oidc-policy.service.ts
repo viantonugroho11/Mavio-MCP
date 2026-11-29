@@ -15,6 +15,7 @@ import { OPEN_POLICY, type AdminEntry, type AdmissionPolicy } from "./oidc-admis
 export class OidcPolicyService implements OnModuleInit {
   private readonly policies = new Map<string, AdmissionPolicy>();
   private readonly adminList: AdminEntry[];
+  private readonly hdHints = new Map<string, string>();
 
   constructor(
     @Inject(MAVIO_CONFIG) private readonly config: MavioConfig,
@@ -28,6 +29,7 @@ export class OidcPolicyService implements OnModuleInit {
         requireVerifiedEmail: p.policy.requireVerifiedEmail,
         defaultRole: p.policy.defaultRole,
       });
+      if (p.policy.hdHint) this.hdHints.set(p.id, p.policy.hdHint);
     }
     this.adminList = oidc.admins.map((a) => ({ email: a.email, role: a.role }));
   }
@@ -56,6 +58,11 @@ export class OidcPolicyService implements OnModuleInit {
   /** True when the provider is declared in YAML, so the API must not edit it. */
   isConfigured(providerId: string): boolean {
     return this.policies.has(providerId);
+  }
+
+  /** Google `hd` account-chooser filter. Convenience only, never a control. */
+  hdHintFor(providerId: string): string | undefined {
+    return this.hdHints.get(providerId);
   }
 
   admins(): readonly AdminEntry[] {
