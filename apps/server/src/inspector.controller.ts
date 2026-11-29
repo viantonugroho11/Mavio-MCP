@@ -4,7 +4,7 @@ import { Actions } from "@mavio/rbac";
 import { InspectorService, type ServerDescription, type ToolDetail } from "@mavio/inspector";
 import { ApiKeyGuard } from "./auth.guard.js";
 import { RbacGuard, RequirePermission } from "./rbac.guard.js";
-import { INSPECTOR_SERVICE } from "./inspector.module.js";
+import { INSPECTOR_SERVICE } from "./inspector.tokens.js";
 
 @Controller("api/inspector")
 @UseGuards(ApiKeyGuard, RbacGuard)
