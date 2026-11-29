@@ -162,6 +162,34 @@ export class RbacRepository implements RoleProvider {
       .execute();
   }
 
+  /**
+   * ADR-031: make the sign-in policy's role for this principal exactly `roleName`
+   * in `workspaceId` (or none). Only rows with source 'oidc-policy' are replaced;
+   * roles granted by hand stay. Returns true when anything changed.
+   */
+  async syncPolicyRole(principalId: string, workspaceId: string, roleName: string | undefined): Promise<boolean> {
+    return this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom("role_assignments")
+        .select(["id", "role_name", "workspace_id"])
+        .where("principal_id", "=", principalId)
+        .where("source", "=", "oidc-policy")
+        .execute();
+      const keep = current.find((r) => r.role_name === roleName && r.workspace_id === workspaceId);
+      const stale = current.filter((r) => r !== keep).map((r) => r.id);
+      if (stale.length > 0) {
+        await trx.deleteFrom("role_assignments").where("id", "in", stale).execute();
+      }
+      if (roleName && !keep) {
+        await trx
+          .insertInto("role_assignments")
+          .values({ principal_id: principalId, role_name: roleName, workspace_id: workspaceId, source: "oidc-policy" })
+          .execute();
+      }
+      return stale.length > 0 || (!!roleName && !keep);
+    });
+  }
+
   async unassign(id: string): Promise<void> {
     await this.db.deleteFrom("role_assignments").where("id", "=", id).execute();
   }

@@ -3,7 +3,10 @@ import type { Kysely } from "kysely";
 import { OidcProviderRepository, type Database } from "@mavio/registry";
 import { REGISTRY_DB } from "./registry.module.js";
 
-export const OIDC_PROVIDER_REPO = Symbol("OIDC_PROVIDER_REPO");
+import { OIDC_PROVIDER_REPO } from "./auth.tokens.js";
+import { OidcPolicyService } from "./oidc-policy.service.js";
+
+export { OIDC_PROVIDER_REPO };
 
 @Global()
 @Module({
@@ -14,8 +17,9 @@ export const OIDC_PROVIDER_REPO = Symbol("OIDC_PROVIDER_REPO");
       useFactory: (db: Kysely<Database>): OidcProviderRepository =>
         new OidcProviderRepository(db),
     },
+    OidcPolicyService,
   ],
-  exports: [OIDC_PROVIDER_REPO],
+  exports: [OIDC_PROVIDER_REPO, OidcPolicyService],
 })
 export class AuthModule {
   constructor(@Inject(OIDC_PROVIDER_REPO) _repo: OidcProviderRepository) {}

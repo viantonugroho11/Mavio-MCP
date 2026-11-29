@@ -11,6 +11,8 @@ import { SessionStore } from "./session.store.js";
 import { OIDC_CLIENT_CACHE, SESSION_STORE, SESSION_TTL } from "./session.module.js";
 import { RBAC_REPO } from "./rbac.module.js";
 import { AuditService, clientIp } from "./audit.module.js";
+import { OidcPolicyService } from "./oidc-policy.service.js";
+import { admit } from "./oidc-admission.js";
 import type { PrincipalUpstreamCredentialsRepository } from "@mavio/upstream-auth";
 import { UPSTREAM_CREDS_REPO } from "./upstream-auth.tokens.js";
 
@@ -26,6 +28,7 @@ export class LoginController {
     @Inject(UPSTREAM_CREDS_REPO)
     private readonly upstreamRepo: PrincipalUpstreamCredentialsRepository,
     private readonly audit: AuditService,
+    private readonly policies: OidcPolicyService,
   ) {}
 
   @Get(":providerId/login")
@@ -91,13 +94,31 @@ export class LoginController {
     });
 
     const claims = tokenSet.claims();
-    if (!claims.sub) {
-      res.status(400).json({ error: "id token missing sub" });
+
+    // ADR-031: decide admission before anything is created. A denied sign-in
+    // leaves no principal, role or session behind.
+    const admission = admit(
+      claims as Record<string, unknown>,
+      this.policies.policyFor(providerId),
+      this.policies.admins(),
+      this.policies.fallbackRole(),
+    );
+    if (!admission.ok) {
+      this.audit.log({
+        actorId: null,
+        actorType: null,
+        action: "auth.oidc.login",
+        resource: { providerId },
+        outcome: "denied",
+        metadata: { reason: admission.reason, email: admission.email },
+        ip: clientIp(req),
+      });
+      res.status(admission.reason === "missing_subject" ? 400 : 403).json({ error: admission.reason });
       return;
     }
 
     const principalId = `oidc:${providerId}:${claims.sub}`;
-    const email = typeof claims.email === "string" ? claims.email : undefined;
+    const email = admission.email;
     const displayName =
       (typeof claims.name === "string" && claims.name) ||
       (typeof claims.preferred_username === "string" && claims.preferred_username) ||
@@ -111,17 +132,25 @@ export class LoginController {
       displayName,
       workspaceId,
     });
-    if (created) {
-      const defaultRole = process.env.MAVIO_OIDC_DEFAULT_ROLE;
-      if (defaultRole) {
-        await this.rbac
-          .assign({
-            principalId,
-            roleName: defaultRole,
-            scope: { workspace: workspaceId },
-          })
-          .catch((err) => console.warn(`[oidc] default role assign failed: ${err}`));
-      }
+    // Re-synced on every sign-in: adding or removing an admin email in YAML
+    // takes effect on that person's next sign-in. Manual grants are untouched.
+    let roleChanged = false;
+    try {
+      roleChanged = await this.rbac.syncPolicyRole(principalId, workspaceId, admission.role);
+    } catch (err) {
+      // Fail closed: a stale admin role must not survive a failed sync.
+      console.error(`[oidc] policy role sync failed for ${principalId}: ${err instanceof Error ? err.message : String(err)}`);
+      this.audit.log({
+        actorId: principalId,
+        actorType: "user",
+        action: "auth.oidc.login",
+        resource: { providerId },
+        outcome: "error",
+        metadata: { reason: "role_sync_failed", email },
+        ip: clientIp(req),
+      });
+      res.status(500).json({ error: "role_sync_failed" });
+      return;
     }
 
     const sid = await this.sessions.create({
@@ -167,7 +196,7 @@ export class LoginController {
       action: "auth.login",
       resource: { providerId },
       outcome: "ok",
-      metadata: { created, email },
+      metadata: { created, email, role: admission.role ?? null, roleSource: admission.roleSource, roleChanged },
       ip: clientIp(req),
     });
 

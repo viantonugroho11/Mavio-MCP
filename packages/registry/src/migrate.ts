@@ -111,6 +111,13 @@ async function main(): Promise<void> {
       ON role_assignments (principal_id);
   `.execute(db);
 
+  // ADR-031: where an assignment came from. 'oidc-policy' rows are owned by the
+  // sign-in policy and replaced on every sign-in; 'manual' rows are never touched.
+  await sql`
+    ALTER TABLE role_assignments
+      ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'manual';
+  `.execute(db);
+
   await sql`
     CREATE TABLE IF NOT EXISTS playground_runs (
       id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
