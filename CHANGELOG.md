@@ -4,6 +4,91 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-11-30
+
+### Added — Mavio Space (ADR-030, items 1–4 and 7)
+Regular apps (not AI agents) can call MCP tools over REST on behalf of a
+user. Off by default; enable with `MAVIO_SPACE_ENABLED=true`.
+- **Apps, grants and tokens.** Tables `space_apps`, `space_app_secrets`,
+  `space_grants`, `space_tokens`, `space_auth_codes`,
+  `space_refresh_tokens`. Opaque tokens: `mst_` access, `mss_` client
+  secret (at most 2 active, rotatable), `msc_` code, `msr_` refresh.
+- **Effective access** = the user's RBAC ∧ the scopes the user granted ∧ an
+  effect ceiling ∧ app active. Granting `effect:destructive` needs admin
+  approval. Grant scope is checked before RBAC; the effect ceiling after
+  the tool's effect is resolved.
+- **OAuth 2.1 server.** `GET/POST /space/oauth/authorize` (consent needs a
+  browser session), `POST /space/oauth/token` (authorization code with
+  mandatory PKCE S256, rotating refresh tokens, client credentials for
+  confidential apps), `POST /space/oauth/revoke` (RFC 7009). Reusing a code
+  or refresh token revokes the grant's tokens. TTLs via
+  `MAVIO_SPACE_ACCESS_TTL`, `MAVIO_SPACE_REFRESH_TTL`, `MAVIO_SPACE_CODE_TTL`.
+- **REST gateway** `/space/v1`: `GET /tools`, `GET /tools/{server}.{tool}`,
+  `POST /tools/{server}.{tool}:invoke`. Runs through the normal router, so
+  RBAC, rate limits, audit and traces apply. Optional `Idempotency-Key`
+  stored in Redis for 24 h per app and user. Accepts only `mst_` tokens.
+- **Admin API** `/api/space` (apps, secrets, activate/suspend, allow
+  destructive, revoke grants) and `/api/space/me/grants` for users. New
+  RBAC actions `space:app.create`, `space:app.approve`.
+- **Console:** consent page, apps list, app detail, *My apps*.
+
+### Added — Sign-in
+- **Single-user mode** (`MAVIO_AUTH_MODE=single` on the server,
+  `NEXT_PUBLIC_MAVIO_AUTH_MODE=single` on the web). Requests without
+  credentials act as the owner; credentials that are sent are still
+  checked. The server binds to `127.0.0.1` unless `MAVIO_HTTP_HOST` is set,
+  and CORS/CSRF accept only trusted console origins
+  (`MAVIO_TRUSTED_ORIGINS`, `MAVIO_WEB_URL`). The console skips sign-in.
+- **Domain-restricted OIDC sign-in (ADR-031, items 1–3, 5–6).**
+  - New `auth.oidc` config block: per-provider `policy`
+    (`allowedDomains`, `requireHostedDomain`, `requireVerifiedEmail`,
+    `defaultRole`, `hdHint`) and an `admins` email → role list. Providers
+    declared in YAML are seeded at startup and cannot be edited or deleted
+    through the API (409).
+  - Admission is checked before any principal, role or session is created.
+    `requireHostedDomain` trusts only Google's `hd` claim, so personal
+    gmail.com accounts are rejected. Admin emails must pass the domain check
+    and be verified.
+  - The policy's role is re-synced on every sign-in. New column
+    `role_assignments.source` (`manual` | `oidc-policy`) keeps roles granted
+    by hand. A failed sync refuses the sign-in.
+  - Denied sign-ins are audited as `auth.oidc.login` with `outcome: denied`.
+  - `hd` hint sent to Google when `hdHint` is set.
+- **Continue with Google** button for providers whose issuer is
+  `accounts.google.com`. Commented example in `mavio.config.example.yaml`
+  and `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `.env.example`.
+
+### Changed
+- **Console redesign:** new palette and type, left-rail navigation,
+  dashboard with route strip and status lamps, split sign-in page without
+  navigation.
+- OIDC sign-in failures redirect to `/login?error=<code>` on the console
+  instead of returning JSON; the page shows a plain message. Successful
+  sign-in returns to the console origin (`MAVIO_WEB_URL`).
+- `MAVIO_OIDC_DEFAULT_ROLE` is deprecated in favor of
+  `auth.oidc.providers[].policy.defaultRole`; it stays as a fallback.
+- README rewritten.
+
+### Fixed
+- Server crashed on startup: import cycle between the inspector module and
+  controller (`INSPECTOR_SERVICE` read before initialization).
+- Server failed to start: `McpSessionStore` could not be injected; now
+  provided through a factory.
+- The servers page always returned 401 for signed-in users; it now forwards
+  the session cookie.
+
+### Security
+- `ApiKeyGuard` accepted Space `mst_` tokens on `/api/*`; it now rejects
+  them.
+- Any Google account could sign in, and `MAVIO_OIDC_DEFAULT_ROLE` was granted
+  before any check. Admission now runs first (see above).
+
+### Migration
+- Run `pnpm --filter @mavio/registry migrate`. It adds the Space tables and
+  `role_assignments.source` (existing rows become `manual`).
+- No config change is required. Without `auth.oidc`, OIDC providers behave
+  as before.
+
 ## [1.4.0] — 2026-11-16
 
 ### Added — Streamable HTTP sessions (ADR-024, ADR-025, ADR-027)
@@ -489,3 +574,12 @@ First runnable scaffold. Not production-ready. API surface may break before `0.1
 
 ## [0.0.0] — 2026-08-03
 - Initial repo.
+
+[Unreleased]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.3.1...v1.4.0
+[1.3.1]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/viantonugroho11/Mavio-MCP/releases/tag/v1.0.0
