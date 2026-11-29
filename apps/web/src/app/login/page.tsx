@@ -1,5 +1,6 @@
 import { API_URL, listAuthProviders } from "@/lib/api";
 import { LocalLoginForm } from "@/components/local-login-form";
+import { loginErrorMessage } from "@/lib/login-errors";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ return_to?: string }>;
+  searchParams: Promise<{ return_to?: string; error?: string }>;
 }): Promise<JSX.Element> {
   let providers: Awaited<ReturnType<typeof listAuthProviders>> = [];
   let error: string | null = null;
@@ -16,7 +17,8 @@ export default async function LoginPage({
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
-  const { return_to } = await searchParams;
+  const { return_to, error: errorCode } = await searchParams;
+  const signInError = loginErrorMessage(errorCode);
   const returnTo = return_to ?? "/";
   const local = providers.filter((p) => p.type === "local");
   const sso = providers.filter((p) => p.type !== "local");
@@ -46,6 +48,12 @@ export default async function LoginPage({
         <div className="w-full max-w-sm mx-auto lg:mx-0">
           <h1 className="text-2xl font-bold tracking-tight text-ink">Sign in</h1>
           <p className="mt-1.5 text-muted">Use the account your workspace admin gave you.</p>
+
+          {signInError && (
+            <p role="alert" className="mt-6 rounded border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger">
+              {signInError}
+            </p>
+          )}
 
           {error && (
             <p role="alert" className="mt-6 rounded border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger">

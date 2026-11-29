@@ -175,12 +175,12 @@ setup docs.
   group-based admission when Workspace groups are needed.
 
 ## Action Items
-1. [ ] Config schema: `auth.oidc.providers[].policy`, `auth.oidc.admins`, `allowPolicyOverride`, `maxDefaultRole`; validation (domains and emails lower-cased, no wildcards, roles exist). Load YAML providers into the provider registry at startup.
-2. [ ] `admit()` pure function + unit tests: personal gmail rejected under `requireHostedDomain`, look-alike domains rejected, unverified email rejected, admin match needs verified email, admin still needs domain pass, empty policy = allow.
-3. [ ] Callback reorder: `admit()` before `ensurePrincipal`; role sync with assignment source (`oidc-policy` / `manual`); re-check every sign-in; denied audit event.
+1. [x] Config schema: `auth.oidc.providers[].policy`, `auth.oidc.admins`, `allowPolicyOverride`, `maxDefaultRole`; validation (domains and emails lower-cased, no wildcards, roles exist). Load YAML providers into the provider registry at startup.
+2. [x] `admit()` pure function + unit tests: personal gmail rejected under `requireHostedDomain`, look-alike domains rejected, unverified email rejected, admin match needs verified email, admin still needs domain pass, empty policy = allow.
+3. [x] Callback reorder: `admit()` before `ensurePrincipal`; role sync with assignment source (`oidc-policy` / `manual`); re-check every sign-in; denied audit event.
 4. [ ] Policy override: `oidc_provider_policy_overrides` table, `GET/PUT /api/auth/providers/:id/policy`, `maxDefaultRole` ceiling, audit on write, off by default.
-5. [ ] Send `hd` hint on the authorization request when `hdHint` is set.
-6. [ ] Redirect callback failures to `/login?error=<code>`; login page renders the message.
+5. [x] Send `hd` hint on the authorization request when `hdHint` is set.
+6. [x] Redirect callback failures to `/login?error=<code>`; login page renders the message.
 7. [ ] Console "Sign-in methods" page: effective policy with source markers, redirect-URI copy, read-only admin list, edit form behind `allowPolicyOverride`.
 8. [ ] Docs: Google Cloud setup (Internal consent screen + YAML policy), break-glass access, `MAVIO_OIDC_DEFAULT_ROLE` deprecation note.
 9. [ ] Integration test against a stub OIDC issuer: admit, deny, admin promote and demote, override ceiling, redirect.
