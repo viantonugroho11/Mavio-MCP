@@ -5,7 +5,14 @@ import { MavioError } from "@mavio/core";
 import { MavioConfigSchema, type MavioConfig } from "./schema.js";
 
 export { MavioConfigSchema } from "./schema.js";
-export type { MavioConfig, ServerConfigEntry } from "./schema.js";
+export type {
+  MavioConfig,
+  ServerConfigEntry,
+  OidcConfigEntry,
+  OidcProviderConfigEntry,
+  OidcPolicyEntry,
+  OidcAdminEntry,
+} from "./schema.js";
 
 const ENV_REF = /\$\{([A-Z0-9_]+)\}/g;
 

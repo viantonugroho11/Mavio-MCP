@@ -1,0 +1,1 @@
+export const OIDC_PROVIDER_REPO = Symbol("OIDC_PROVIDER_REPO");

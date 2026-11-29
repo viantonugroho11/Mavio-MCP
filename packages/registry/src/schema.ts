@@ -45,6 +45,8 @@ export interface RoleAssignmentsTable {
   project_id: string | null;
   server_id: string | null;
   tool_name: string | null;
+  /** ADR-031: 'manual' or 'oidc-policy'. */
+  source: Generated<string>;
   created_at: Generated<Date>;
 }
 

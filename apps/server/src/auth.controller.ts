@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -15,6 +16,7 @@ import { ApiKeyGuard } from "./auth.guard.js";
 import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { OIDC_PROVIDER_REPO } from "./auth.module.js";
 import { LOCAL_USER_REPO } from "./local-auth.module.js";
+import { OidcPolicyService } from "./oidc-policy.service.js";
 
 interface UpsertProviderBody {
   displayName: string;
@@ -42,7 +44,18 @@ export class AuthController {
   constructor(
     @Inject(OIDC_PROVIDER_REPO) private readonly repo: OidcProviderRepository,
     @Inject(LOCAL_USER_REPO) private readonly localUsers: LocalUserRepository,
+    private readonly policies: OidcPolicyService,
   ) {}
+
+  /**
+   * ADR-031: providers declared in YAML are owned by config. Editing one through
+   * the API could point it at another issuer and bypass the admission policy.
+   */
+  private assertNotConfigured(id: string): void {
+    if (this.policies.isConfigured(id)) {
+      throw new ConflictException(`provider ${id} is declared in the config file; change it there`);
+    }
+  }
 
   // Public: enabled providers only, no secrets.
   @Get("auth/providers")
@@ -75,6 +88,7 @@ export class AuthController {
   @UseGuards(ApiKeyGuard, RbacGuard)
   @RequirePermission(Actions.WorkspaceAdmin)
   upsert(@Param("id") id: string, @Body() body: UpsertProviderBody): Promise<OidcProvider> {
+    this.assertNotConfigured(id);
     return this.repo.upsert({ id, ...body });
   }
 
@@ -83,6 +97,7 @@ export class AuthController {
   @RequirePermission(Actions.WorkspaceAdmin)
   @HttpCode(204)
   async delete(@Param("id") id: string): Promise<void> {
+    this.assertNotConfigured(id);
     await this.repo.delete(id);
   }
 }
