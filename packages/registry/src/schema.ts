@@ -216,6 +216,27 @@ export interface SpaceTokensTable {
   revoked_at: Date | null;
 }
 
+export interface SpaceAuthCodesTable {
+  id: Generated<string>;
+  code_hash: string;
+  grant_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: Generated<Date>;
+}
+
+export interface SpaceRefreshTokensTable {
+  id: Generated<string>;
+  token_hash: string;
+  grant_id: string;
+  expires_at: Date;
+  revoked_at: Date | null;
+  rotated_at: Date | null;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   servers: ServersTable;
   local_users: LocalUsersTable;
@@ -234,4 +255,6 @@ export interface Database {
   space_app_secrets: SpaceAppSecretsTable;
   space_grants: SpaceGrantsTable;
   space_tokens: SpaceTokensTable;
+  space_auth_codes: SpaceAuthCodesTable;
+  space_refresh_tokens: SpaceRefreshTokensTable;
 }

@@ -51,6 +51,8 @@ export {
   hashSpaceSecret,
   SPACE_SECRET_PREFIX,
   SPACE_TOKEN_PREFIX,
+  SPACE_CODE_PREFIX,
+  SPACE_REFRESH_PREFIX,
   type SpaceApp,
   type SpaceAppType,
   type SpaceAppStatus,
