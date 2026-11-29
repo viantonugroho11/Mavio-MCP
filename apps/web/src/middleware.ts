@@ -8,7 +8,7 @@ export function middleware(req: NextRequest): NextResponse {
   const { pathname, search } = req.nextUrl;
 
   // Single-user mode has no sign-in: the login page just leads home.
-  if (isSingleUser) {
+  if (isSingleUser()) {
     if (pathname === "/login") {
       const url = req.nextUrl.clone();
       url.pathname = "/";
@@ -32,4 +32,7 @@ export function middleware(req: NextRequest): NextResponse {
 
 export const config = {
   matcher: ["/((?!_next/|favicon|.*\\.).*)"],
+  // Node runtime so MAVIO_AUTH_MODE is read when the container starts, not
+  // frozen at build time as it would be in the edge runtime (ADR-032).
+  runtime: "nodejs",
 };

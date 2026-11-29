@@ -1,4 +1,4 @@
-import { API_URL, listAuthProviders } from "@/lib/api";
+import { apiUrl, listAuthProviders } from "@/lib/api";
 import { LocalLoginForm } from "@/components/local-login-form";
 import { loginErrorMessage } from "@/lib/login-errors";
 
@@ -57,7 +57,7 @@ export default async function LoginPage({
 
           {error && (
             <p role="alert" className="mt-6 rounded border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger">
-              Couldn’t reach the Mavio server. Check that it’s running at {API_URL}, then reload this page.
+              Couldn’t reach the Mavio server. Check that it’s running at {apiUrl()}, then reload this page.
             </p>
           )}
 
@@ -82,7 +82,7 @@ export default async function LoginPage({
                 {sso.map((p) => (
                   <li key={p.id}>
                     <a
-                      href={`${API_URL}${p.loginUrl}?return_to=${encodeURIComponent(returnTo)}`}
+                      href={`${apiUrl()}${p.loginUrl}?return_to=${encodeURIComponent(returnTo)}`}
                       className="flex items-center justify-center gap-3 w-full rounded border border-rule bg-panel px-4 py-2.5 text-[0.9375rem] font-medium text-ink hover:border-ink/40 transition-colors"
                     >
                       {p.brand === "google" ? (

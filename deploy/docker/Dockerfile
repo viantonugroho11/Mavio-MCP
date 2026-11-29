@@ -8,7 +8,7 @@ COPY apps ./apps
 COPY packages ./packages
 
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter '!@mavio/web' -r build
+RUN pnpm --filter @mavio/server... build
 
 # Deploy prunes down to server-only production tree
 RUN pnpm --filter @mavio/server --prod deploy /out
@@ -16,13 +16,18 @@ RUN pnpm --filter @mavio/server --prod deploy /out
 FROM node:20-bookworm-slim AS runtime
 WORKDIR /app
 
-RUN useradd -u 1000 -m mavio
-COPY --from=build --chown=mavio:mavio /out /app
-USER mavio
+COPY --from=build --chown=node:node /out /app
+USER node
 
+# MAVIO_HTTP_HOST: listen on all interfaces inside the container; publish the
+# port on 127.0.0.1 from the host if it must stay local.
 ENV NODE_ENV=production \
     MAVIO_HTTP_PORT=4000 \
-    MAVIO_CONFIG=/etc/mavio/mavio.config.yaml
+    MAVIO_HTTP_HOST=0.0.0.0 \
+    MAVIO_CONFIG_PATH=/etc/mavio/mavio.config.yaml
 
 EXPOSE 4000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:4000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
 CMD ["node", "dist/main.js"]

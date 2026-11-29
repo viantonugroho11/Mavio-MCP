@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { API_URL } from "@/lib/api";
+import { apiUrl } from "@/lib/api";
 
 export function LocalLoginForm({ returnTo }: { returnTo: string }): JSX.Element {
   const [username, setUsername] = useState("");
@@ -13,7 +13,7 @@ export function LocalLoginForm({ returnTo }: { returnTo: string }): JSX.Element 
     setError(null);
     setPending(true);
     try {
-      const res = await fetch(`${API_URL}/auth/local/login`, {
+      const res = await fetch(`${apiUrl()}/auth/local/login`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "include",

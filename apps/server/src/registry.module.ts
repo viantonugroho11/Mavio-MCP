@@ -1,5 +1,5 @@
 import { Global, Inject, Module, type OnModuleInit } from "@nestjs/common";
-import { Registry, EventRouteRepository, createDb, type Database } from "@mavio/registry";
+import { runMigrations, Registry, EventRouteRepository, createDb, type Database } from "@mavio/registry";
 import type { Kysely } from "kysely";
 import type { MavioConfig } from "@mavio/config";
 import { TransportManager } from "@mavio/transport";
@@ -16,7 +16,15 @@ export const EVENT_ROUTE_REPO = Symbol("EVENT_ROUTE_REPO");
     {
       provide: REGISTRY_DB,
       inject: [MAVIO_CONFIG],
-      useFactory: (config: MavioConfig): Kysely<Database> => createDb(config.database.url),
+      useFactory: async (config: MavioConfig): Promise<Kysely<Database>> => {
+        const db = createDb(config.database.url);
+        // ADR-032: apply schema changes before anything else touches the DB.
+        if (process.env.MAVIO_AUTO_MIGRATE !== "false") {
+          await runMigrations(db);
+          console.log("[registry] migrations applied");
+        }
+        return db;
+      },
     },
     {
       provide: REGISTRY,

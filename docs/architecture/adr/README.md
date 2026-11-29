@@ -37,6 +37,7 @@ Every non-trivial architectural decision lives here as an immutable, numbered re
 | [ADR-029](ADR-029-meta-tool-surface.md) | Meta-tool surface — search, schema, execute instead of a flat tool list | Proposed |
 | [ADR-030](ADR-030-mavio-space.md) | Mavio Space — registered apps call MCP tools on behalf of users | Proposed |
 | [ADR-031](ADR-031-domain-restricted-oidc.md) | Domain-restricted OIDC sign-in (Google Workspace and others) | Proposed |
+| [ADR-032](ADR-032-one-command-install.md) | One-command install and the `mavio` CLI | Proposed |
 
 ## Template
 New ADRs must follow [`ADR-000-template.md`](ADR-000-template.md).

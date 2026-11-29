@@ -1,4 +1,4 @@
-import { API_URL } from "./api";
+import { apiUrl } from "./api";
 
 /** ADR-030 Mavio Space client. All calls use the browser session cookie. */
 
@@ -44,7 +44,7 @@ export interface ConsentInfo {
 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${apiUrl()}${path}`, {
     ...init,
     credentials: "include",
     cache: "no-store",
