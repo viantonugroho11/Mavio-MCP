@@ -2,10 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
+import { runtimeConfigScript } from "@/lib/runtime-config";
 import "./globals.css";
 
 const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+
+// Settings come from the environment at run time (ADR-032), so never prerender.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Mavio console",
@@ -15,6 +19,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }): JSX.Element {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: runtimeConfigScript() }} />
+      </head>
       <body className="font-sans antialiased">
         <AppShell>{children}</AppShell>
       </body>

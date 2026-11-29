@@ -1,18 +1,42 @@
 {
   "name": "@mavio/cli",
-  "version": "0.1.0",
-  "private": true,
+  "version": "1.5.0",
+  "description": "Install, run and manage Mavio-MCP from one command.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/viantonugroho11/Mavio-MCP.git",
+    "directory": "apps/cli"
+  },
+  "homepage": "https://github.com/viantonugroho11/Mavio-MCP#readme",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "gateway",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "mavio": "./dist/index.js"
   },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsup",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "prepublishOnly": "tsup"
   },
-  "dependencies": {
+  "devDependencies": {
     "@mavio/config": "workspace:*",
     "@mavio/core": "workspace:*",
     "@mavio/import-openapi": "workspace:*",
@@ -20,11 +44,10 @@
     "@mavio/registry": "workspace:*",
     "commander": "^12.1.0",
     "kleur": "^4.1.5",
+    "rimraf": "^5.0.5",
+    "tsup": "^8.3.5",
+    "typescript": "^5.5.4",
     "undici": "^6.28.1",
     "yaml": "^2.5.0"
-  },
-  "devDependencies": {
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4"
   }
 }

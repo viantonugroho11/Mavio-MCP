@@ -296,3 +296,4 @@ export class Registry {
     };
   }
 }
+export { runMigrations } from "./migrations.js";

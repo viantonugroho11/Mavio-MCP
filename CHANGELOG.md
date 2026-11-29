@@ -4,6 +4,36 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added — One-command install (ADR-032, items 1–5)
+- `mavio up` starts Postgres, Redis, the server and the console with Docker.
+  First run creates `~/.mavio` (or `MAVIO_HOME`) with a config and generated
+  secrets in `.env` (mode 0600): Postgres password, admin API key and vault
+  keyring. Ports are published on `127.0.0.1` only. `--single-user`,
+  `--port`, `--web-port` are remembered.
+- `mavio down [--volumes]`, `status`, `logs [service] [-f]`, `open`,
+  `doctor`, `init`, `--version`. `mavio import pending|approve|reject`.
+- The CLI loads `~/.mavio/.env`, so `mavio import …` and `mavio servers …`
+  work from any folder without passing a key.
+- `@mavio/cli` is bundled into one file with tsup and ready to publish.
+- Server runs migrations on boot under a Postgres advisory lock;
+  `MAVIO_AUTO_MIGRATE=false` turns it off.
+- `GET /healthz` (liveness) and `GET /readyz` (Postgres and Redis).
+- Web console image (`deploy/docker/web.Dockerfile`, Next.js standalone)
+  and a release workflow that pushes multi-arch `mavio-server` and
+  `mavio-web` images to GHCR on every `v*` tag.
+
+### Changed
+- The console reads `MAVIO_API_URL`, `MAVIO_INTERNAL_API_URL` and
+  `MAVIO_AUTH_MODE` at run time, so one image serves any setup.
+  `NEXT_PUBLIC_*` still work for `next dev`. Middleware runs on the Node
+  runtime.
+
+### Fixed
+- Server image: wrong config variable (`MAVIO_CONFIG` instead of
+  `MAVIO_CONFIG_PATH`), failing `useradd`, and a build step that compiled
+  unrelated apps.
+- `/healthz` and `/readyz` were documented but did not exist.
+
 ## [1.5.0] — 2026-11-30
 
 ### Added — Mavio Space (ADR-030, items 1–4 and 7)

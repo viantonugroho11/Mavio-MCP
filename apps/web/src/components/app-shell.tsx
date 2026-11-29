@@ -58,7 +58,7 @@ function Rail({ pathname }: { pathname: string }): JSX.Element {
     window.location.href = "/login";
   }
 
-  const who = isSingleUser ? "Owner" : (me?.displayName ?? me?.email ?? me?.principal.id ?? "");
+  const who = isSingleUser() ? "Owner" : (me?.displayName ?? me?.email ?? me?.principal.id ?? "");
 
   return (
     <aside className="md:sticky md:top-0 md:h-screen md:border-r border-rule bg-ground flex flex-col">
@@ -101,7 +101,7 @@ function Rail({ pathname }: { pathname: string }): JSX.Element {
       </nav>
 
       <div className={`${open ? "block" : "hidden"} md:block mt-auto px-5 py-5 md:border-t border-rule`}>
-        {isSingleUser ? (
+        {isSingleUser() ? (
           <p className="text-sm text-muted">
             Signed in as <span className="text-ink font-medium">Owner</span>
             <span className="block text-xs text-subtle mt-0.5">Single-user mode</span>

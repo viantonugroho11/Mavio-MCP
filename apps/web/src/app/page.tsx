@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { API_URL, ApiStatusError, listServers, type ServerRow } from "@/lib/api";
+import { apiUrl, ApiStatusError, listServers, type ServerRow } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ function sourceLabel(s: ServerRow): string {
 
 /** One line that shows what Mavio is doing right now: agents → endpoint → servers. */
 function RouteStrip({ total, healthy }: { total: number; healthy: number }): JSX.Element {
-  const endpoint = `${API_URL.replace(/^https?:\/\//, "")}/mcp`;
+  const endpoint = `${apiUrl().replace(/^https?:\/\//, "")}/mcp`;
   return (
     <figure aria-label="How calls flow through Mavio" className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem]">
       <span className="text-muted">Your agents</span>
@@ -58,7 +58,7 @@ export default async function ServersPage(): Promise<JSX.Element> {
     if (err instanceof ApiStatusError && (err.status === 401 || err.status === 403)) {
       error = "Your account can’t view servers. Ask a workspace admin for the viewer role or higher.";
     } else {
-      error = `Couldn’t load servers from ${API_URL}. Check that the Mavio server is running, then reload.`;
+      error = `Couldn’t load servers from ${apiUrl()}. Check that the Mavio server is running, then reload.`;
     }
   }
   const healthy = servers.filter((s) => s.status === "healthy").length;

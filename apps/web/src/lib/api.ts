@@ -1,4 +1,6 @@
-export const API_URL = process.env.NEXT_PUBLIC_MAVIO_API_URL ?? "http://localhost:4000";
+import { apiUrl } from "./runtime-config";
+
+export { apiUrl };
 
 const authHeaders = (): Record<string, string> => {
   const key = process.env.NEXT_PUBLIC_MAVIO_ADMIN_API_KEY;
@@ -44,19 +46,19 @@ export class ApiStatusError extends Error {
 export async function listServers(opts: { cookie?: string } = {}): Promise<ServerRow[]> {
   const headers: Record<string, string> = { ...authHeaders() };
   if (opts.cookie) headers.cookie = opts.cookie;
-  const res = await fetch(`${API_URL}/api/servers`, { headers, cache: "no-store" });
+  const res = await fetch(`${apiUrl()}/api/servers`, { headers, cache: "no-store" });
   if (!res.ok) throw new ApiStatusError(res.status, `list servers ${res.status}`);
   return res.json();
 }
 
 export async function getServer(id: string): Promise<ServerRow> {
-  const res = await fetch(`${API_URL}/api/servers/${id}`, { headers: authHeaders(), cache: "no-store" });
+  const res = await fetch(`${apiUrl()}/api/servers/${id}`, { headers: authHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error(`get server ${res.status}`);
   return res.json();
 }
 
 export async function getCapabilities(id: string): Promise<Capabilities> {
-  const res = await fetch(`${API_URL}/api/servers/${id}/capabilities`, {
+  const res = await fetch(`${apiUrl()}/api/servers/${id}/capabilities`, {
     headers: authHeaders(),
     cache: "no-store",
   });
@@ -72,7 +74,7 @@ export async function importOpenApi(body: {
   baseUrl?: string;
   upstreamOAuthProvider?: string;
 }): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
-  const res = await fetch(`${API_URL}/api/imports/openapi`, {
+  const res = await fetch(`${apiUrl()}/api/imports/openapi`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     credentials: "include",
@@ -115,7 +117,7 @@ export async function importMcp(body: {
   transport: McpTransport;
   upstreamOAuthProvider?: string;
 }): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
-  const res = await fetch(`${API_URL}/api/imports/mcp`, {
+  const res = await fetch(`${apiUrl()}/api/imports/mcp`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     credentials: "include",
@@ -136,7 +138,7 @@ export async function importMcp(body: {
 }
 
 export async function listPendingImports(): Promise<ServerRow[]> {
-  const res = await fetch(`${API_URL}/api/imports/pending`, {
+  const res = await fetch(`${apiUrl()}/api/imports/pending`, {
     headers: authHeaders(),
     credentials: "include",
     cache: "no-store",
@@ -146,7 +148,7 @@ export async function listPendingImports(): Promise<ServerRow[]> {
 }
 
 export async function approveImport(id: string): Promise<void> {
-  const res = await fetch(`${API_URL}/api/imports/${encodeURIComponent(id)}/approve`, {
+  const res = await fetch(`${apiUrl()}/api/imports/${encodeURIComponent(id)}/approve`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     credentials: "include",
@@ -155,7 +157,7 @@ export async function approveImport(id: string): Promise<void> {
 }
 
 export async function rejectImport(id: string, reason: string): Promise<void> {
-  const res = await fetch(`${API_URL}/api/imports/${encodeURIComponent(id)}/reject`, {
+  const res = await fetch(`${apiUrl()}/api/imports/${encodeURIComponent(id)}/reject`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     credentials: "include",
@@ -165,7 +167,7 @@ export async function rejectImport(id: string, reason: string): Promise<void> {
 }
 
 export async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-  const res = await fetch(`${API_URL}/mcp`, {
+  const res = await fetch(`${apiUrl()}/mcp`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -193,7 +195,7 @@ export interface CapabilityDiff {
 }
 
 export async function listSnapshots(serverId: string): Promise<Snapshot[]> {
-  const res = await fetch(`${API_URL}/api/servers/${serverId}/snapshots`, {
+  const res = await fetch(`${apiUrl()}/api/servers/${serverId}/snapshots`, {
     headers: authHeaders(),
     cache: "no-store",
   });
@@ -203,7 +205,7 @@ export async function listSnapshots(serverId: string): Promise<Snapshot[]> {
 
 export async function diffSnapshots(serverId: string, a: string, b: string): Promise<CapabilityDiff> {
   const res = await fetch(
-    `${API_URL}/api/servers/${serverId}/snapshots/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
+    `${apiUrl()}/api/servers/${serverId}/snapshots/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
     { headers: authHeaders(), cache: "no-store" },
   );
   if (!res.ok) throw new Error(`diff ${res.status}`);
@@ -226,7 +228,7 @@ export async function invokePlayground(
   tool: string,
   args: Record<string, unknown>,
 ): Promise<{ runId: string; latencyMs: number; response: unknown }> {
-  const res = await fetch(`${API_URL}/api/playground/invoke`, {
+  const res = await fetch(`${apiUrl()}/api/playground/invoke`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     body: JSON.stringify({ server, tool, arguments: args }),
@@ -236,7 +238,7 @@ export async function invokePlayground(
 }
 
 export async function listRuns(serverId?: string): Promise<PlaygroundRun[]> {
-  const url = new URL(`${API_URL}/api/playground/runs`);
+  const url = new URL(`${apiUrl()}/api/playground/runs`);
   if (serverId) url.searchParams.set("server", serverId);
   const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error(`runs ${res.status}`);
@@ -251,7 +253,7 @@ export async function importSql(body: {
   allowedTables?: string[];
   readOnly?: boolean;
 }): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
-  const res = await fetch(`${API_URL}/api/imports/sql`, {
+  const res = await fetch(`${apiUrl()}/api/imports/sql`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     credentials: "include",
@@ -268,7 +270,7 @@ export async function importGraphqlEndpoint(body: {
   projectId: string;
   endpoint: string;
 }): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
-  const res = await fetch(`${API_URL}/api/imports/graphql`, {
+  const res = await fetch(`${apiUrl()}/api/imports/graphql`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders() },
     credentials: "include",
@@ -296,20 +298,20 @@ export interface Me {
 }
 
 export async function listAuthProviders(): Promise<AuthProvider[]> {
-  const res = await fetch(`${API_URL}/auth/providers`, { cache: "no-store" });
+  const res = await fetch(`${apiUrl()}/auth/providers`, { cache: "no-store" });
   if (!res.ok) throw new Error(`providers ${res.status}`);
   return res.json();
 }
 
 export async function fetchMe(): Promise<Me | null> {
-  const res = await fetch(`${API_URL}/auth/me`, { credentials: "include", cache: "no-store" });
+  const res = await fetch(`${apiUrl()}/auth/me`, { credentials: "include", cache: "no-store" });
   if (res.status === 401) return null;
   if (!res.ok) throw new Error(`me ${res.status}`);
   return res.json();
 }
 
 export async function logout(): Promise<void> {
-  await fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" });
+  await fetch(`${apiUrl()}/auth/logout`, { method: "POST", credentials: "include" });
 }
 
 export interface HopRecord {
@@ -347,7 +349,7 @@ export async function listTraces(opts: {
   to?: string;
   limit?: number;
 } = {}): Promise<TraceRecord[]> {
-  const url = new URL(`${API_URL}/api/traces`);
+  const url = new URL(`${apiUrl()}/api/traces`);
   if (opts.server) url.searchParams.set("server", opts.server);
   if (opts.tool) url.searchParams.set("tool", opts.tool);
   if (opts.failStage) url.searchParams.set("failStage", opts.failStage);
@@ -360,7 +362,7 @@ export async function listTraces(opts: {
 }
 
 export async function getTrace(id: string): Promise<TraceRecord> {
-  const res = await fetch(`${API_URL}/api/traces/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${apiUrl()}/api/traces/${encodeURIComponent(id)}`, {
     headers: authHeaders(),
     cache: "no-store",
   });
@@ -369,7 +371,7 @@ export async function getTrace(id: string): Promise<TraceRecord> {
 }
 
 export async function replayTrace(id: string): Promise<{ result: unknown }> {
-  const res = await fetch(`${API_URL}/api/traces/${encodeURIComponent(id)}/replay`, {
+  const res = await fetch(`${apiUrl()}/api/traces/${encodeURIComponent(id)}/replay`, {
     method: "POST",
     headers: { ...authHeaders(), "content-type": "application/json" },
   });
@@ -378,7 +380,7 @@ export async function replayTrace(id: string): Promise<{ result: unknown }> {
 }
 
 export async function deleteServer(id: string): Promise<void> {
-  const res = await fetch(`${API_URL}/api/servers/${id}`, {
+  const res = await fetch(`${apiUrl()}/api/servers/${id}`, {
     method: "DELETE",
     headers: authHeaders(),
   });
@@ -423,7 +425,7 @@ export interface ServerDescription {
 }
 
 export async function describeServer(serverId: string): Promise<ServerDescription> {
-  const res = await fetch(`${API_URL}/api/inspector/${encodeURIComponent(serverId)}`, {
+  const res = await fetch(`${apiUrl()}/api/inspector/${encodeURIComponent(serverId)}`, {
     headers: authHeaders(),
     cache: "no-store",
   });
@@ -433,7 +435,7 @@ export async function describeServer(serverId: string): Promise<ServerDescriptio
 
 export async function explainTool(serverId: string, toolName: string): Promise<ToolInfo & { serverId: string }> {
   const res = await fetch(
-    `${API_URL}/api/inspector/${encodeURIComponent(serverId)}/tools/${encodeURIComponent(toolName)}`,
+    `${apiUrl()}/api/inspector/${encodeURIComponent(serverId)}/tools/${encodeURIComponent(toolName)}`,
     { headers: authHeaders(), cache: "no-store" },
   );
   if (!res.ok) throw new Error(`explain tool ${res.status}`);

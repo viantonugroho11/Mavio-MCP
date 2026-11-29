@@ -1,3 +1,4 @@
+import { defaultApiUrl } from "../home.js";
 import type { Command } from "commander";
 import kleur from "kleur";
 import { request } from "undici";
@@ -7,6 +8,31 @@ interface TransportOpts {
   http?: string;
   sse?: string;
   auth?: string;
+}
+
+/** Imports wait for admin approval (ADR-021) unless the server auto-approved them. */
+function reportImport(id: string, body: { approvalStatus?: string; toolCount?: number }): void {
+  if (body.approvalStatus === "pending") {
+    console.log(kleur.green("✓"), `imported ${id}; waiting for approval`);
+    console.log(`  Approve it: ${kleur.cyan(`mavio import approve ${id}`)}  (or in the console under Imports)`);
+    return;
+  }
+  const tools = typeof body.toolCount === "number" ? ` with ${body.toolCount} tools` : "";
+  console.log(kleur.green("✓"), `imported ${id}${tools}`);
+}
+
+async function adminCall(api: string, key: string, method: string, path: string): Promise<unknown> {
+  const res = await request(`${api}${path}`, {
+    method: method as "GET" | "POST",
+    headers: key ? { authorization: `Bearer ${key}` } : {},
+  });
+  const text = await res.body.text();
+  const body = text ? (JSON.parse(text) as unknown) : null;
+  if (res.statusCode >= 400) {
+    console.error(kleur.red(`error ${res.statusCode}:`), body);
+    process.exit(1);
+  }
+  return body;
 }
 
 function buildMcpTransport(opts: TransportOpts): Record<string, unknown> {
@@ -34,7 +60,7 @@ export function registerImport(program: Command): void {
     .option("--read-only", "read-only mode", true)
     .option("--workspace <ws>", "workspace id", "default")
     .option("--project <proj>", "project id", "sandbox")
-    .option("--api <url>", "Mavio admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: Record<string, string | boolean>) => {
       const key = (opts.key as string | undefined) ?? process.env.MAVIO_ADMIN_API_KEY ?? "";
@@ -56,7 +82,7 @@ export function registerImport(program: Command): void {
         console.error(kleur.red("import failed:"), body);
         process.exit(1);
       }
-      console.log(kleur.green("✓"), `imported ${opts.id as string} — ${body.toolCount} tools across ${body.tables?.length ?? 0} tables`);
+      reportImport(opts.id as string, body);
     });
 
   cmd
@@ -66,7 +92,7 @@ export function registerImport(program: Command): void {
     .requiredOption("--endpoint <url>")
     .option("--workspace <ws>", "workspace id", "default")
     .option("--project <proj>", "project id", "sandbox")
-    .option("--api <url>", "Mavio admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: Record<string, string>) => {
       const key = opts.key ?? process.env.MAVIO_ADMIN_API_KEY ?? "";
@@ -85,7 +111,7 @@ export function registerImport(program: Command): void {
         console.error(kleur.red("import failed:"), body);
         process.exit(1);
       }
-      console.log(kleur.green("✓"), `imported ${opts.id} — ${body.toolCount} tools`);
+      reportImport(String(opts.id), body);
     });
 
   cmd
@@ -99,7 +125,7 @@ export function registerImport(program: Command): void {
     .option("--auth <secretRef>", "bearer secret ref (e.g. secret://TOKEN_ENV)")
     .option("--workspace <ws>", "workspace id", "default")
     .option("--project <proj>", "project id", "sandbox")
-    .option("--api <url>", "Mavio admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: Record<string, string | undefined>) => {
       const key = opts.key ?? process.env.MAVIO_ADMIN_API_KEY ?? "";
@@ -120,7 +146,7 @@ export function registerImport(program: Command): void {
         console.error(kleur.red("import failed:"), body);
         process.exit(1);
       }
-      console.log(kleur.green("✓"), `mirrored ${opts.id} (${body.serverName}) — ${body.toolCount} tools`);
+      reportImport(String(opts.id), body);
     });
 
   cmd
@@ -132,7 +158,7 @@ export function registerImport(program: Command): void {
     .option("--base-url <baseUrl>", "override base URL if spec has no servers[]")
     .option("--workspace <ws>", "workspace id", "default")
     .option("--project <proj>", "project id", "sandbox")
-    .option("--api <url>", "Mavio admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key (or env MAVIO_ADMIN_API_KEY)")
     .action(async (opts: Record<string, string>) => {
       const key = opts.key ?? process.env.MAVIO_ADMIN_API_KEY ?? "";
@@ -156,6 +182,32 @@ export function registerImport(program: Command): void {
         console.error(kleur.red("import failed:"), body);
         process.exit(1);
       }
-      console.log(kleur.green("✓"), `imported ${opts.id} — ${body.toolCount} tools`);
+      reportImport(String(opts.id), body);
     });
+
+  cmd
+    .command("pending")
+    .description("List imports waiting for approval")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
+    .option("--key <key>", "admin API key (or env MAVIO_ADMIN_API_KEY)")
+    .action(async (opts: { api: string; key?: string }) => {
+      const rows = (await adminCall(opts.api, opts.key ?? process.env.MAVIO_ADMIN_API_KEY ?? "", "GET", "/api/imports/pending")) as Array<{ id: string; sourceType: string; workspaceId: string }>;
+      if (rows.length === 0) {
+        console.log("No imports waiting for approval.");
+        return;
+      }
+      for (const r of rows) console.log(`${kleur.bold(r.id)}  ${kleur.dim(`${r.sourceType} · ${r.workspaceId}`)}`);
+    });
+
+  for (const decision of ["approve", "reject"] as const) {
+    cmd
+      .command(`${decision} <id>`)
+      .description(decision === "approve" ? "Approve an import so it becomes routable" : "Reject an import")
+      .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
+      .option("--key <key>", "admin API key (or env MAVIO_ADMIN_API_KEY)")
+      .action(async (id: string, opts: { api: string; key?: string }) => {
+        await adminCall(opts.api, opts.key ?? process.env.MAVIO_ADMIN_API_KEY ?? "", "POST", `/api/imports/${encodeURIComponent(id)}/${decision}`);
+        console.log(kleur.green("✓"), `${decision === "approve" ? "approved" : "rejected"} ${id}`);
+      });
+  }
 }

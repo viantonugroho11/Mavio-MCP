@@ -8,14 +8,21 @@ import { registerServers } from "./commands/servers.js";
 import { registerRbac } from "./commands/rbac.js";
 import { registerPlugin } from "./commands/plugin.js";
 import { registerUpstream } from "./commands/upstream.js";
+import { registerStack } from "./commands/stack.js";
+import { loadHomeEnvSync } from "./home.js";
+import { CLI_VERSION } from "./version.js";
+
+// Settings and the admin API key written by `mavio up` / `mavio init` (ADR-032).
+loadHomeEnvSync();
 
 const program = new Command();
 
 program
   .name("mavio")
   .description("Mavio-MCP developer toolkit")
-  .version("0.1.0-mvp");
+  .version(CLI_VERSION, "-v, --version");
 
+registerStack(program);
 registerInit(program);
 registerServe(program);
 registerImport(program);

@@ -156,11 +156,11 @@ fetching the runtime on demand. B is a good first step but does not deliver
   publishes with provenance.
 
 ## Action Items
-1. [ ] Server: auto-migrate on boot with advisory lock; `MAVIO_AUTO_MIGRATE`.
-2. [ ] Dockerfiles for server and web; release workflow pushing multi-arch images to GHCR.
-3. [ ] CLI bundling with tsup; drop `private`; `mavio version`.
-4. [ ] `~/.mavio` home, secret generation, `mavio init` rewrite.
-5. [ ] `mavio up/down/status/logs/open/doctor` for the docker runtime.
+1. [x] Server: auto-migrate on boot with advisory lock; `MAVIO_AUTO_MIGRATE`.
+2. [x] Dockerfiles for server and web; release workflow pushing multi-arch images to GHCR.
+3. [x] CLI bundling with tsup; drop `private`; `mavio version`.
+4. [x] `~/.mavio` home, secret generation, `mavio init` rewrite.
+5. [x] `mavio up/down/status/logs/open/doctor` for the docker runtime.
 6. [ ] Native runtime: release tarballs, download + checksum, process supervisor, logs.
 7. [ ] Existing commands switched to HTTP with the stored admin key.
 8. [ ] SEA binaries, `SHA256SUMS`, `install.sh`; npm publish with provenance.
