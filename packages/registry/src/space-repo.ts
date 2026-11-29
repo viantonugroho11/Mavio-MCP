@@ -1,0 +1,410 @@
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { sql } from "kysely";
+import type { Kysely } from "kysely";
+import { NotFoundError } from "@mavio/core";
+import { isValidSpaceScope, maxEffectFromScopes, type SpaceContext, type SpaceEffect } from "@mavio/rbac";
+import type { Database } from "./schema.js";
+
+/**
+ * ADR-030 Mavio Space persistence: apps, app secrets, user grants and opaque
+ * access tokens. Secrets and tokens are SHA-256 hashed at rest and shown once.
+ */
+
+export type SpaceAppType = "confidential" | "public";
+export type SpaceAppStatus = "active" | "suspended";
+
+export interface SpaceApp {
+  id: string;
+  workspaceId: string;
+  name: string;
+  ownerPrincipalId: string;
+  servicePrincipalId: string;
+  type: SpaceAppType;
+  redirectUris: string[];
+  allowedScopes: string[];
+  status: SpaceAppStatus;
+  requiresApproval: boolean;
+  createdAt: Date;
+}
+
+export interface CreateSpaceAppInput {
+  workspaceId: string;
+  name: string;
+  ownerPrincipalId: string;
+  type: SpaceAppType;
+  redirectUris?: string[];
+  allowedScopes: string[];
+  /** Workspace policy `space.requireAppApproval`; true creates the app suspended. */
+  requireApproval?: boolean;
+}
+
+export interface SpaceGrant {
+  id: string;
+  appId: string;
+  principalId: string;
+  scopes: string[];
+  grantedAt: Date;
+  revokedAt: Date | null;
+}
+
+export interface IssuedSpaceToken {
+  token: string;
+  expiresAt: Date;
+}
+
+/** What a valid Space access token resolves to. */
+export interface ResolvedSpaceToken {
+  principalId: string;
+  workspaceId: string;
+  principalType: "user" | "service";
+  space: SpaceContext;
+}
+
+export const SPACE_SECRET_PREFIX = "mss_";
+export const SPACE_TOKEN_PREFIX = "mst_";
+const MAX_ACTIVE_SECRETS = 2;
+
+export function hashSpaceSecret(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function newOpaque(prefix: string): string {
+  return `${prefix}${randomBytes(32).toString("base64url")}`;
+}
+
+export class SpaceScopeError extends Error {}
+
+/**
+ * Validates requested scopes against syntax and an allow-list. `destructive`
+ * is only grantable when the app was cleared of approval (ADR-021).
+ */
+export function validateRequestedScopes(
+  requested: string[],
+  allowed: string[],
+  requiresApproval: boolean,
+): string[] {
+  const out = new Set<string>();
+  for (const s of requested) {
+    if (!isValidSpaceScope(s)) throw new SpaceScopeError(`invalid scope: ${s}`);
+    if (!allowed.includes(s)) throw new SpaceScopeError(`scope not allowed for app: ${s}`);
+    if (s === "effect:destructive" && requiresApproval) {
+      throw new SpaceScopeError("effect:destructive requires admin approval of the app");
+    }
+    out.add(s);
+  }
+  return [...out];
+}
+
+export class SpaceRepository {
+  constructor(private readonly db: Kysely<Database>) {}
+
+  async createApp(input: CreateSpaceAppInput): Promise<SpaceApp> {
+    for (const s of input.allowedScopes) {
+      if (!isValidSpaceScope(s)) throw new SpaceScopeError(`invalid scope: ${s}`);
+    }
+    for (const uri of input.redirectUris ?? []) {
+      if (uri.includes("*")) throw new SpaceScopeError("redirect URIs must not contain wildcards");
+    }
+    const servicePrincipalId = `space-app:${randomUUID()}`;
+    return this.db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto("principals")
+        .values({
+          id: servicePrincipalId,
+          type: "service",
+          display_name: `space app: ${input.name}`,
+          workspace_id: input.workspaceId,
+          api_key_hash: null,
+        })
+        .execute();
+      const row = await trx
+        .insertInto("space_apps")
+        .values({
+          workspace_id: input.workspaceId,
+          name: input.name,
+          owner_principal_id: input.ownerPrincipalId,
+          service_principal_id: servicePrincipalId,
+          type: input.type,
+          redirect_uris: input.redirectUris ?? [],
+          allowed_scopes: input.allowedScopes,
+          status: input.requireApproval === false ? "active" : "suspended",
+          requires_approval: true,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return this.toApp(row);
+    });
+  }
+
+  async getApp(id: string): Promise<SpaceApp> {
+    const row = await this.db.selectFrom("space_apps").selectAll().where("id", "=", id).executeTakeFirst();
+    if (!row) throw new NotFoundError(`space app ${id}`);
+    return this.toApp(row);
+  }
+
+  async listApps(workspaceId: string): Promise<SpaceApp[]> {
+    const rows = await this.db
+      .selectFrom("space_apps")
+      .selectAll()
+      .where("workspace_id", "=", workspaceId)
+      .orderBy("created_at", "asc")
+      .execute();
+    return rows.map((r) => this.toApp(r));
+  }
+
+  async setStatus(id: string, status: SpaceAppStatus): Promise<void> {
+    const r = await this.db
+      .updateTable("space_apps")
+      .set({ status, updated_at: sql`now()` })
+      .where("id", "=", id)
+      .executeTakeFirst();
+    if (r.numUpdatedRows === 0n) throw new NotFoundError(`space app ${id}`);
+  }
+
+  /** Admin-only (ADR-021): clears the app to receive `effect:destructive`. */
+  async setRequiresApproval(id: string, requiresApproval: boolean): Promise<void> {
+    await this.db
+      .updateTable("space_apps")
+      .set({ requires_approval: requiresApproval, updated_at: sql`now()` })
+      .where("id", "=", id)
+      .execute();
+  }
+
+  /** Issues a client secret. Returns plaintext once. Keeps at most 2 active. */
+  async issueSecret(appId: string): Promise<string> {
+    const app = await this.getApp(appId);
+    if (app.type !== "confidential") throw new SpaceScopeError("public apps have no client secret");
+    const active = await this.db
+      .selectFrom("space_app_secrets")
+      .select(({ fn }) => fn.count<string>("id").as("n"))
+      .where("app_id", "=", appId)
+      .where("revoked_at", "is", null)
+      .executeTakeFirstOrThrow();
+    if (Number(active.n) >= MAX_ACTIVE_SECRETS) {
+      throw new SpaceScopeError(`app already has ${MAX_ACTIVE_SECRETS} active secrets; revoke one first`);
+    }
+    const secret = newOpaque(SPACE_SECRET_PREFIX);
+    await this.db.insertInto("space_app_secrets").values({ app_id: appId, secret_hash: hashSpaceSecret(secret) }).execute();
+    return secret;
+  }
+
+  async revokeSecret(secretId: string): Promise<void> {
+    await this.db.updateTable("space_app_secrets").set({ revoked_at: sql`now()` }).where("id", "=", secretId).execute();
+  }
+
+  async verifySecret(appId: string, secret: string): Promise<boolean> {
+    const rows = await this.db
+      .selectFrom("space_app_secrets")
+      .select(["id", "secret_hash"])
+      .where("app_id", "=", appId)
+      .where("revoked_at", "is", null)
+      .execute();
+    const want = Buffer.from(hashSpaceSecret(secret), "hex");
+    for (const r of rows) {
+      const have = Buffer.from(r.secret_hash, "hex");
+      if (have.length === want.length && timingSafeEqual(have, want)) {
+        await this.db.updateTable("space_app_secrets").set({ last_used_at: sql`now()` }).where("id", "=", r.id).execute();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Records (or replaces) the user's consent for an app. */
+  async grant(appId: string, principalId: string, requestedScopes: string[]): Promise<SpaceGrant> {
+    const app = await this.getApp(appId);
+    const scopes = validateRequestedScopes(requestedScopes, app.allowedScopes, app.requiresApproval);
+    return this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable("space_grants")
+        .set({ revoked_at: sql`now()` })
+        .where("app_id", "=", appId)
+        .where("principal_id", "=", principalId)
+        .where("revoked_at", "is", null)
+        .execute();
+      const row = await trx
+        .insertInto("space_grants")
+        .values({ app_id: appId, principal_id: principalId, scopes })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return this.toGrant(row);
+    });
+  }
+
+  async listGrantsForPrincipal(principalId: string): Promise<SpaceGrant[]> {
+    const rows = await this.db
+      .selectFrom("space_grants")
+      .selectAll()
+      .where("principal_id", "=", principalId)
+      .where("revoked_at", "is", null)
+      .execute();
+    return rows.map((r) => this.toGrant(r));
+  }
+
+  async listGrantsForApp(appId: string): Promise<SpaceGrant[]> {
+    const rows = await this.db
+      .selectFrom("space_grants")
+      .selectAll()
+      .where("app_id", "=", appId)
+      .where("revoked_at", "is", null)
+      .execute();
+    return rows.map((r) => this.toGrant(r));
+  }
+
+  /** Revoking a grant also revokes every token issued under it. */
+  async revokeGrant(grantId: string): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx.updateTable("space_grants").set({ revoked_at: sql`now()` }).where("id", "=", grantId).execute();
+      await trx
+        .updateTable("space_tokens")
+        .set({ revoked_at: sql`now()` })
+        .where("grant_id", "=", grantId)
+        .where("revoked_at", "is", null)
+        .execute();
+    });
+  }
+
+  /** User-delegated access token under an active grant. */
+  async issueUserToken(grantId: string, ttlSeconds: number): Promise<IssuedSpaceToken> {
+    const grant = await this.db
+      .selectFrom("space_grants")
+      .selectAll()
+      .where("id", "=", grantId)
+      .where("revoked_at", "is", null)
+      .executeTakeFirst();
+    if (!grant) throw new NotFoundError(`space grant ${grantId}`);
+    return this.insertToken(grant.app_id, grant.id, grant.principal_id, ttlSeconds);
+  }
+
+  /** App-only token (client credentials): acts as the app's service principal. */
+  async issueAppToken(appId: string, ttlSeconds: number): Promise<IssuedSpaceToken> {
+    const app = await this.getApp(appId);
+    return this.insertToken(app.id, null, app.servicePrincipalId, ttlSeconds);
+  }
+
+  async revokeToken(token: string): Promise<void> {
+    await this.db
+      .updateTable("space_tokens")
+      .set({ revoked_at: sql`now()` })
+      .where("token_hash", "=", hashSpaceSecret(token))
+      .execute();
+  }
+
+  /**
+   * Resolves a bearer token to principal + Space context, or null when the
+   * token is unknown, expired, revoked, or its grant was revoked.
+   */
+  async resolveToken(token: string, defaultMaxEffect: SpaceEffect = "write"): Promise<ResolvedSpaceToken | null> {
+    if (!token.startsWith(SPACE_TOKEN_PREFIX)) return null;
+    const row = await this.db
+      .selectFrom("space_tokens as t")
+      .innerJoin("space_apps as a", "a.id", "t.app_id")
+      .innerJoin("principals as p", "p.id", "t.principal_id")
+      .leftJoin("space_grants as g", "g.id", "t.grant_id")
+      .select([
+        "t.principal_id",
+        "t.grant_id",
+        "t.expires_at",
+        "a.id as app_id",
+        "a.status as app_status",
+        "a.allowed_scopes",
+        "p.type as principal_type",
+        "p.workspace_id",
+        "g.scopes as grant_scopes",
+        "g.revoked_at as grant_revoked_at",
+      ])
+      .where("t.token_hash", "=", hashSpaceSecret(token))
+      .where("t.revoked_at", "is", null)
+      .executeTakeFirst();
+    if (!row) return null;
+    if (row.expires_at.getTime() <= Date.now()) return null;
+    if (row.grant_id && (row.grant_revoked_at || !row.grant_scopes)) return null;
+
+    // App-only tokens are bounded by the app's allow-list; user tokens by the grant.
+    const scopes = row.grant_id ? (row.grant_scopes ?? []) : row.allowed_scopes;
+    return {
+      principalId: row.principal_id,
+      workspaceId: row.workspace_id,
+      principalType: row.principal_type as "user" | "service",
+      space: {
+        appId: row.app_id,
+        grantId: row.grant_id,
+        scopes,
+        maxEffect: maxEffectFromScopes(scopes, defaultMaxEffect === "destructive" ? "write" : defaultMaxEffect),
+        appActive: row.app_status === "active",
+      },
+    };
+  }
+
+  async purgeExpiredTokens(): Promise<number> {
+    const r = await this.db.deleteFrom("space_tokens").where("expires_at", "<", new Date()).executeTakeFirst();
+    return Number(r.numDeletedRows);
+  }
+
+  private async insertToken(
+    appId: string,
+    grantId: string | null,
+    principalId: string,
+    ttlSeconds: number,
+  ): Promise<IssuedSpaceToken> {
+    const token = newOpaque(SPACE_TOKEN_PREFIX);
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    await this.db
+      .insertInto("space_tokens")
+      .values({
+        token_hash: hashSpaceSecret(token),
+        app_id: appId,
+        grant_id: grantId,
+        principal_id: principalId,
+        expires_at: expiresAt,
+      })
+      .execute();
+    return { token, expiresAt };
+  }
+
+  private toApp(row: {
+    id: string;
+    workspace_id: string;
+    name: string;
+    owner_principal_id: string;
+    service_principal_id: string;
+    type: string;
+    redirect_uris: string[];
+    allowed_scopes: string[];
+    status: string;
+    requires_approval: boolean;
+    created_at: Date;
+  }): SpaceApp {
+    return {
+      id: row.id,
+      workspaceId: row.workspace_id,
+      name: row.name,
+      ownerPrincipalId: row.owner_principal_id,
+      servicePrincipalId: row.service_principal_id,
+      type: row.type as SpaceAppType,
+      redirectUris: row.redirect_uris,
+      allowedScopes: row.allowed_scopes,
+      status: row.status as SpaceAppStatus,
+      requiresApproval: row.requires_approval,
+      createdAt: row.created_at,
+    };
+  }
+
+  private toGrant(row: {
+    id: string;
+    app_id: string;
+    principal_id: string;
+    scopes: string[];
+    granted_at: Date;
+    revoked_at: Date | null;
+  }): SpaceGrant {
+    return {
+      id: row.id,
+      appId: row.app_id,
+      principalId: row.principal_id,
+      scopes: row.scopes,
+      grantedAt: row.granted_at,
+      revokedAt: row.revoked_at,
+    };
+  }
+}
