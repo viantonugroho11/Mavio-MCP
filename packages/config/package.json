@@ -20,7 +20,7 @@
   "dependencies": {
     "@mavio/core": "workspace:*",
     "yaml": "^2.5.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "rimraf": "^5.0.5",
