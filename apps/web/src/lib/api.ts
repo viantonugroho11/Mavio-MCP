@@ -34,9 +34,18 @@ export interface Capabilities {
   serverInfo?: { name?: string; version?: string };
 }
 
-export async function listServers(): Promise<ServerRow[]> {
-  const res = await fetch(`${API_URL}/api/servers`, { headers: authHeaders(), cache: "no-store" });
-  if (!res.ok) throw new Error(`list servers ${res.status}`);
+export class ApiStatusError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/** `cookie` lets a server component forward the visitor's session to the API. */
+export async function listServers(opts: { cookie?: string } = {}): Promise<ServerRow[]> {
+  const headers: Record<string, string> = { ...authHeaders() };
+  if (opts.cookie) headers.cookie = opts.cookie;
+  const res = await fetch(`${API_URL}/api/servers`, { headers, cache: "no-store" });
+  if (!res.ok) throw new ApiStatusError(res.status, `list servers ${res.status}`);
   return res.json();
 }
 

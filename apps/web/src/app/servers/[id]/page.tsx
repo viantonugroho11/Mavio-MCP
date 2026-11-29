@@ -29,7 +29,7 @@ export default async function ServerInspector({
       {/* Header */}
       <div className="flex items-start justify-between mb-2">
         <div>
-          <h1 className="font-display text-3xl italic text-ink">{server.name}</h1>
+          <h1 className="text-[2rem] leading-tight font-bold tracking-tight text-ink">{server.name}</h1>
           <p className="mt-1 font-mono text-xs text-muted">
             {server.id} · {server.workspaceId}/{server.projectId} · {server.sourceType}
             {server.status && <> · <span className="text-ink">{server.status}</span></>}
@@ -38,13 +38,13 @@ export default async function ServerInspector({
         <div className="flex gap-2">
           <Link
             href={`/servers/${encodeURIComponent(server.id)}/traces`}
-            className="px-3 py-1.5 rounded border border-rule text-xs font-mono uppercase tracking-widest text-muted hover:text-ink hover:border-ink/30 transition-colors"
+            className="px-3 py-1.5 rounded border border-rule text-sm font-semibold text-ink hover:text-ink hover:border-ink/30 transition-colors"
           >
             Traces
           </Link>
           <Link
             href={`/servers/${encodeURIComponent(server.id)}/history`}
-            className="px-3 py-1.5 rounded bg-accent-muted text-accent text-xs font-mono uppercase tracking-widest hover:bg-accent hover:text-white transition-colors"
+            className="px-3 py-1.5 rounded bg-accent-muted text-accent text-xs hover:bg-accent hover:text-white transition-colors"
           >
             History
           </Link>
@@ -53,7 +53,7 @@ export default async function ServerInspector({
 
       {/* Transport card */}
       <div className="mt-6 rounded-lg border border-rule bg-panel p-5">
-        <h2 className="text-xs font-mono uppercase tracking-widest text-muted mb-3">Transport</h2>
+        <h2 className="text-sm font-semibold text-ink mb-3">Transport</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <MetaItem label="Kind" value={transportMeta.kind} />
           {transportMeta.endpoint && (
@@ -82,7 +82,7 @@ export default async function ServerInspector({
       {/* Tools */}
       <div className="mt-10">
         <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="font-display text-2xl italic">Tools</h2>
+          <h2 className="text-[2rem] leading-tight font-bold tracking-tight">Tools</h2>
           <span className="px-2 py-0.5 rounded-full bg-accent-muted text-accent text-xs font-mono font-medium">
             {tools.length}
           </span>
@@ -98,7 +98,7 @@ export default async function ServerInspector({
       {resources.length > 0 && (
         <div className="mt-10">
           <div className="flex items-baseline gap-3 mb-4">
-            <h2 className="font-display text-2xl italic">Resources</h2>
+            <h2 className="text-[2rem] leading-tight font-bold tracking-tight">Resources</h2>
             <span className="px-2 py-0.5 rounded-full bg-bronze-muted text-bronze text-xs font-mono font-medium">
               {resources.length}
             </span>
@@ -111,7 +111,7 @@ export default async function ServerInspector({
       {prompts.length > 0 && (
         <div className="mt-10">
           <div className="flex items-baseline gap-3 mb-4">
-            <h2 className="font-display text-2xl italic">Prompts</h2>
+            <h2 className="text-[2rem] leading-tight font-bold tracking-tight">Prompts</h2>
             <span className="px-2 py-0.5 rounded-full bg-panel text-muted text-xs font-mono font-medium">
               {prompts.length}
             </span>
@@ -143,7 +143,7 @@ function MetaItem({
     : "text-ink";
   return (
     <div>
-      <dt className="text-[10px] font-mono uppercase tracking-widest text-muted mb-0.5">{label}</dt>
+      <dt className="text-xs font-medium text-muted mb-0.5">{label}</dt>
       <dd className={`text-sm ${mono ? "font-mono" : ""} ${breakAll ? "break-all" : ""} ${valueClass}`}>
         {value}
       </dd>
@@ -159,7 +159,7 @@ function ResourceList({ resources }: { resources: ResourceInfo[] }): JSX.Element
           <div className="flex items-center gap-3 flex-wrap">
             <code className="font-mono text-sm text-accent">{r.uri}</code>
             {r.mimeType && (
-              <span className="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded-full bg-ground text-muted border border-rule">
+              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-ground text-muted border border-rule">
                 {r.mimeType}
               </span>
             )}
@@ -185,7 +185,7 @@ function PromptList({ prompts }: { prompts: PromptInfo[] }): JSX.Element {
                 <li key={a.name} className="flex items-center gap-2 pl-4 text-xs font-mono">
                   <span className="text-ink">{a.name}</span>
                   {a.required && (
-                    <span className="text-[9px] font-mono uppercase tracking-widest px-1.5 py-0.5 rounded bg-danger-muted text-danger">
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-danger-muted text-danger">
                       required
                     </span>
                   )}

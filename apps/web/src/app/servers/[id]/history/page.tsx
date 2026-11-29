@@ -36,11 +36,11 @@ export default function SnapshotHistory({ params }: { params: Promise<{ id: stri
     <section>
       <Link
         href={`/servers/${encodeURIComponent(id)}`}
-        className="text-xs font-mono uppercase tracking-widest text-muted hover:text-ink"
+        className="text-sm font-semibold text-ink hover:text-ink"
       >
-        ← Server
+        Server
       </Link>
-      <h1 className="font-display text-4xl italic mt-4">Capability history · {id}</h1>
+      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mt-4">Capability history · {id}</h1>
 
       {error && <div className="mt-4 border border-rule bg-panel px-4 py-3 text-sm font-mono text-muted">{error}</div>}
 
@@ -52,7 +52,7 @@ export default function SnapshotHistory({ params }: { params: Promise<{ id: stri
       <button
         onClick={compare}
         disabled={!a || !b}
-        className="mt-4 bg-accent text-white px-4 py-2 text-sm font-mono uppercase tracking-widest disabled:opacity-40"
+        className="mt-4 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40"
       >
         Diff
       </button>
@@ -85,7 +85,7 @@ function SnapshotSelect({
 }): JSX.Element {
   return (
     <label className="block">
-      <span className="block text-xs font-mono uppercase tracking-widest text-muted mb-1">{label}</span>
+      <span className="block text-sm font-semibold text-ink mb-1">{label}</span>
       <select
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -115,7 +115,7 @@ function DiffColumn({
     tone === "emerald" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : "text-rose-700";
   return (
     <div>
-      <h3 className={`font-mono text-xs uppercase tracking-widest ${color} mb-2`}>
+      <h3 className={`font-mono text-xs ${color} mb-2`}>
         {title} ({items.length})
       </h3>
       <ul className="border border-rule bg-panel divide-y divide-rule">

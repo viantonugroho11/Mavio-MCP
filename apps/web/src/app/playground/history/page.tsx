@@ -14,10 +14,10 @@ export default function HistoryPage(): JSX.Element {
 
   return (
     <section>
-      <Link href="/playground" className="text-xs font-mono uppercase tracking-widest text-muted hover:text-ink">
-        ← Playground
+      <Link href="/playground" className="text-sm font-semibold text-ink hover:text-ink">
+        Playground
       </Link>
-      <h1 className="font-display text-4xl italic mt-4 mb-6">Run history</h1>
+      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mt-4 mb-6">Run history</h1>
 
       {error && <div className="border border-rule bg-panel px-4 py-3 text-sm font-mono text-muted">{error}</div>}
 
@@ -49,19 +49,19 @@ export default function HistoryPage(): JSX.Element {
 
         {selected && (
           <div>
-            <h2 className="font-display text-xl italic mb-2">
+            <h2 className="text-lg font-semibold mb-2">
               {selected.serverId}.{selected.toolName}
             </h2>
             <p className="text-xs text-muted font-mono mb-4">
               {new Date(selected.invokedAt).toISOString()} · {selected.latencyMs}ms · {selected.status}
             </p>
 
-            <h3 className="text-xs font-mono uppercase tracking-widest text-muted mb-1">Arguments</h3>
+            <h3 className="text-sm font-semibold text-ink mb-1">Arguments</h3>
             <pre className="bg-panel border border-rule p-3 text-xs font-mono overflow-x-auto">
               {JSON.stringify(selected.arguments, null, 2)}
             </pre>
 
-            <h3 className="text-xs font-mono uppercase tracking-widest text-muted mt-4 mb-1">Response</h3>
+            <h3 className="text-sm font-semibold text-ink mt-4 mb-1">Response</h3>
             <pre className="bg-panel border border-rule p-3 text-xs font-mono overflow-x-auto">
               {JSON.stringify(selected.response, null, 2)}
             </pre>

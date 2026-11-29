@@ -5,6 +5,7 @@ import { SpaceRepository } from "@mavio/registry";
 import { SPACE_REPO } from "./rbac.module.js";
 import { SESSION_STORE } from "./session.module.js";
 import { SessionStore } from "./session.store.js";
+import { authMode, singleUserPrincipal } from "./auth-mode.js";
 import {
   OAuthError,
   SpaceOAuthService,
@@ -15,6 +16,17 @@ import {
 } from "./space-oauth.js";
 
 const COOKIE_NAME = "mavio_sid";
+
+/** Web console origin hosting the consent page (ADR-030 item 7). */
+export function webConsoleUrl(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.MAVIO_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+}
+
+/** Browser navigation to /authorize goes to the consent page; API clients get JSON. */
+export function consentRedirectUrl(originalUrl: string, env: NodeJS.ProcessEnv = process.env): string {
+  const q = originalUrl.includes("?") ? originalUrl.slice(originalUrl.indexOf("?")) : "";
+  return `${webConsoleUrl(env)}/space/consent${q}`;
+}
 
 export function spaceEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.MAVIO_SPACE_ENABLED === "true";
@@ -39,6 +51,10 @@ export class SpaceOAuthController {
   @Get("authorize")
   async describe(@Query() q: AuthorizeRequest, @Req() req: Request, @Res() res: Response): Promise<void> {
     if (!this.guardEnabled(res)) return;
+    if (req.accepts(["json", "html"]) === "html") {
+      res.redirect(302, consentRedirectUrl(req.originalUrl));
+      return;
+    }
     const user = await this.sessionUser(req);
     if (!user) {
       res.status(401).json({ error: "login_required", error_description: "log in to Mavio to review this app" });
@@ -102,6 +118,10 @@ export class SpaceOAuthController {
   }
 
   private async sessionUser(req: Request): Promise<ConsentUser | null> {
+    if (authMode() === "single") {
+      const owner = singleUserPrincipal();
+      return { id: owner.id, workspaceId: owner.workspaceId };
+    }
     const sid = req.headers.cookie ? parseCookie(req.headers.cookie)[COOKIE_NAME] : undefined;
     if (!sid) return null;
     const session = await this.sessions.read(sid);

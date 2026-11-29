@@ -222,6 +222,15 @@ key with different input returns `422`. `5xx` and `429` results are not stored,
 so a retry runs again. `traceId` is not returned yet: the router does not expose
 it.
 
+Item 7 landed. The admin API is under `/api/space`: app owners manage their own
+apps, and `space:app.approve` (admin role) can activate, suspend or clear an app
+for `effect:destructive`. `/api/space/me/grants` lists and revokes the user's own
+consents. The web console has a consent page at `/space/consent` (browser hits on
+`/space/oauth/authorize` redirect there via `MAVIO_WEB_URL`), an apps page and a
+"My apps" page. Fix: `ApiKeyGuard` no longer accepts `mst_*` tokens, so a Space
+token cannot reach `/api/*` with the user's full RBAC. In single-user mode
+(`MAVIO_AUTH_MODE=single`) consent is given as the owner.
+
 ## Action Items
 1. [x] Migration: `space_apps`, `space_app_secrets`, `space_grants`, `space_tokens`; repositories in `@mavio/registry`.
 2. [x] Guard: resolve `azp` JWT to `{ principal, app, grant }`; effective-permission check (RBAC ∧ scope ∧ effect ∧ app active).
@@ -229,7 +238,7 @@ it.
 4. [x] REST gateway `/space/v1/tools*` over `RouterService.callTool` + HTTP error mapping + `Idempotency-Key`.
 5. [ ] Audit/metrics: add `appId`, `grantId` to `tool.invoke` events and Prometheus labels.
 6. [ ] OpenAPI 3.1 generation from the visible catalog.
-7. [ ] Web UI: Space admin pages + My Apps page.
+7. [x] Web UI: Space admin pages + My Apps page.
 8. [ ] `@mavio/sdk` space client + PKCE helper + example app.
 9. [ ] Security review + tests: PKCE downgrade, redirect mismatch, scope escalation, revoked-grant token reuse, destructive without approval.
 10. [ ] Docs: `docs/SPACE.md`, update ADR-017 note, CHANGELOG.

@@ -47,6 +47,12 @@ export interface SpaceGrant {
   revokedAt: Date | null;
 }
 
+export interface SpaceAppSecretInfo {
+  id: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+}
+
 export interface IssuedSpaceToken {
   token: string;
   expiresAt: Date;
@@ -190,8 +196,30 @@ export class SpaceRepository {
     return secret;
   }
 
-  async revokeSecret(secretId: string): Promise<void> {
-    await this.db.updateTable("space_app_secrets").set({ revoked_at: sql`now()` }).where("id", "=", secretId).execute();
+  async revokeSecret(appId: string, secretId: string): Promise<void> {
+    await this.db
+      .updateTable("space_app_secrets")
+      .set({ revoked_at: sql`now()` })
+      .where("id", "=", secretId)
+      .where("app_id", "=", appId)
+      .execute();
+  }
+
+  /** Secret metadata only; the hash never leaves the repository. */
+  async listSecrets(appId: string): Promise<SpaceAppSecretInfo[]> {
+    const rows = await this.db
+      .selectFrom("space_app_secrets")
+      .select(["id", "created_at", "last_used_at"])
+      .where("app_id", "=", appId)
+      .where("revoked_at", "is", null)
+      .orderBy("created_at", "asc")
+      .execute();
+    return rows.map((r) => ({ id: r.id, createdAt: r.created_at, lastUsedAt: r.last_used_at }));
+  }
+
+  async getGrant(id: string): Promise<SpaceGrant | null> {
+    const row = await this.db.selectFrom("space_grants").selectAll().where("id", "=", id).executeTakeFirst();
+    return row ? this.toGrant(row) : null;
   }
 
   async verifySecret(appId: string, secret: string): Promise<boolean> {

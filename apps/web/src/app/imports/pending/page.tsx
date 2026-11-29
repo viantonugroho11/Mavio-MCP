@@ -34,7 +34,7 @@ export default function PendingImportsPage(): JSX.Element {
 
   return (
     <section>
-      <h1 className="font-display text-4xl italic mb-6">Pending Imports</h1>
+      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mb-6">Pending Imports</h1>
       <p className="text-sm text-muted mb-4 font-mono">Admin review — approve or reject each submitted MCP source.</p>
       {error && <p className="mb-4 text-sm text-rose-700 font-mono">{error}</p>}
       {rows.length === 0 ? (
@@ -42,7 +42,7 @@ export default function PendingImportsPage(): JSX.Element {
       ) : (
         <table className="w-full text-sm font-mono border border-rule">
           <thead>
-            <tr className="border-b border-rule text-left text-xs uppercase tracking-widest text-muted">
+            <tr className="border-b border-rule text-left text-sm font-semibold text-ink">
               <th className="px-3 py-2">ID</th>
               <th className="px-3 py-2">Name</th>
               <th className="px-3 py-2">Type</th>
@@ -61,7 +61,7 @@ export default function PendingImportsPage(): JSX.Element {
                   <button
                     disabled={busy === s.id}
                     onClick={() => void act(s.id, () => approveImport(s.id))}
-                    className="bg-accent text-white px-3 py-1 text-xs uppercase tracking-widest disabled:opacity-40"
+                    className="bg-accent text-white px-3 py-1 text-xs disabled:opacity-40"
                   >
                     Approve
                   </button>
@@ -71,7 +71,7 @@ export default function PendingImportsPage(): JSX.Element {
                       const reason = window.prompt("Rejection reason?") ?? "";
                       void act(s.id, () => rejectImport(s.id, reason));
                     }}
-                    className="border border-rule px-3 py-1 text-xs uppercase tracking-widest disabled:opacity-40"
+                    className="border border-rule px-3 py-1 text-xs disabled:opacity-40"
                   >
                     Reject
                   </button>

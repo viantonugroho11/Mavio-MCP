@@ -33,14 +33,14 @@ export default function ImportsPage(): JSX.Element {
 
   return (
     <section>
-      <h1 className="font-display text-4xl italic mb-6">Import a source</h1>
+      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mb-6">Import a source</h1>
 
       <div className="flex gap-4 border-b border-rule mb-6">
         {(["openapi", "sql", "graphql", "mcp"] as Tab[]).map((k) => (
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`px-3 py-2 text-xs font-mono uppercase tracking-widest ${
+            className={`px-3 py-2 text-xs ${
               tab === k ? "border-b-2 border-accent text-ink" : "text-muted"
             }`}
           >
@@ -76,7 +76,7 @@ function Field({
 }): JSX.Element {
   return (
     <label className={`block ${span ? "col-span-2" : ""}`}>
-      <span className="block text-xs font-mono uppercase tracking-widest text-muted mb-1">{label}</span>
+      <span className="block text-sm font-semibold text-ink mb-1">{label}</span>
       {children}
     </label>
   );
@@ -119,7 +119,7 @@ function OpenApiForm({ pending, onSubmit }: SubmitProps): JSX.Element {
       <Field label="Upstream OAuth provider (per-user; e.g. KrakenD/Keycloak token-exchange)" span>
         <input value={upstream} onChange={(e) => setUpstream(e.target.value)} placeholder="optional — e.g. keycloak-billing" className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
       </Field>
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm font-mono uppercase tracking-widest disabled:opacity-40 justify-self-start">
+      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
         {pending ? "Importing…" : "Import OpenAPI"}
       </button>
     </form>
@@ -165,7 +165,7 @@ function SqlForm({ pending, onSubmit }: SubmitProps): JSX.Element {
         <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
         read-only (default on)
       </label>
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm font-mono uppercase tracking-widest disabled:opacity-40 justify-self-start">
+      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
         {pending ? "Importing…" : "Import SQL"}
       </button>
     </form>
@@ -193,7 +193,7 @@ function GraphqlForm({ pending, onSubmit }: SubmitProps): JSX.Element {
       <Field label="GraphQL endpoint" span>
         <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
       </Field>
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm font-mono uppercase tracking-widest disabled:opacity-40 justify-self-start">
+      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
         {pending ? "Importing…" : "Import GraphQL"}
       </button>
     </form>
@@ -279,7 +279,7 @@ function McpForm({ pending, onSubmit }: SubmitProps): JSX.Element {
         <input value={upstream} onChange={(e) => setUpstream(e.target.value)} placeholder="optional — e.g. keycloak-billing" className={inputCls} />
       </Field>
 
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm font-mono uppercase tracking-widest disabled:opacity-40 justify-self-start">
+      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
         {pending ? "Importing…" : "Import MCP"}
       </button>
     </form>

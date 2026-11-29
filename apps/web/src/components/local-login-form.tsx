@@ -21,54 +21,53 @@ export function LocalLoginForm({ returnTo }: { returnTo: string }): JSX.Element 
       });
       const json = (await res.json()) as { ok?: boolean; returnTo?: string; message?: string };
       if (!res.ok) {
-        setError(json.message ?? "Invalid credentials");
+        setError(res.status === 401 ? "That username and password don’t match. Check both and try again." : (json.message ?? "Sign-in failed. Try again."));
         return;
       }
       window.location.href = json.returnTo ?? "/";
     } catch {
-      setError("Network error, try again");
+      setError("Couldn’t reach the Mavio server. Check your connection and try again.");
     } finally {
       setPending(false);
     }
   };
 
+  const field =
+    "mt-1.5 w-full rounded border border-rule bg-panel px-3 py-2.5 text-[0.9375rem] text-ink hover:border-ink/40 focus:border-accent transition-colors";
+
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 mt-2">
+    <form onSubmit={submit} className="space-y-4">
       {error && (
-        <div className="rounded-lg border border-danger/20 bg-danger-muted px-4 py-2.5 text-sm text-danger">
+        <p role="alert" className="rounded border border-danger/30 bg-danger-muted px-4 py-3 text-sm text-danger">
           {error}
-        </div>
+        </p>
       )}
-      <div>
-        <label className="block text-[10px] font-mono uppercase tracking-widest text-muted mb-1">
-          Username
-        </label>
+      <label className="block text-sm font-medium text-ink">
+        Username
         <input
           type="text"
           autoComplete="username"
           required
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          className="w-full border border-rule bg-ground px-3 py-2 text-sm rounded focus-visible:ring-2 ring-accent/20 transition-colors hover:border-ink/30"
+          className={field}
         />
-      </div>
-      <div>
-        <label className="block text-[10px] font-mono uppercase tracking-widest text-muted mb-1">
-          Password
-        </label>
+      </label>
+      <label className="block text-sm font-medium text-ink">
+        Password
         <input
           type="password"
           autoComplete="current-password"
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full border border-rule bg-ground px-3 py-2 text-sm rounded focus-visible:ring-2 ring-accent/20 transition-colors hover:border-ink/30"
+          className={field}
         />
-      </div>
+      </label>
       <button
         type="submit"
         disabled={pending}
-        className="w-full py-2.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        className="w-full rounded bg-accent px-4 py-2.5 text-[0.9375rem] font-semibold text-white hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

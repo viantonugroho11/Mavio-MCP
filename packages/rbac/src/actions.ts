@@ -15,6 +15,8 @@ export const Actions = {
   EventRouteSubmit: "event:route.submit",
   EventRouteApprove: "event:route.approve",
   EventPublish: "event:publish",
+  SpaceAppCreate: "space:app.create",
+  SpaceAppApprove: "space:app.approve",
 } as const;
 
 export type Action = (typeof Actions)[keyof typeof Actions];

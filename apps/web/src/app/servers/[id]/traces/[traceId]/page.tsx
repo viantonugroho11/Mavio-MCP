@@ -64,15 +64,15 @@ export default async function TraceDetailPage({
       <div className="flex items-baseline justify-between">
         <Link
           href={`/servers/${encodeURIComponent(id)}/traces`}
-          className="text-xs font-mono uppercase tracking-widest text-muted hover:text-ink"
+          className="text-sm font-semibold text-ink hover:text-ink"
         >
-          ← Traces
+          Traces
         </Link>
         <ReplayButton traceId={traceId} />
       </div>
 
       <div>
-        <h1 className="font-display text-2xl italic">{trace.toolName}</h1>
+        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">{trace.toolName}</h1>
         <div className="mt-1 flex flex-wrap gap-3 text-xs font-mono text-muted">
           <span>{trace.serverId}</span>
           <span>·</span>
@@ -94,7 +94,7 @@ export default async function TraceDetailPage({
 
       {/* Hop timeline */}
       <div>
-        <h2 className="font-mono text-xs uppercase tracking-widest text-muted mb-2">Hop Timeline</h2>
+        <h2 className="font-mono text-sm font-semibold text-ink mb-2">Hop Timeline</h2>
         <HopTimeline trace={trace} />
       </div>
 
@@ -124,7 +124,7 @@ export default async function TraceDetailPage({
 
       {trace.schemaDiff && (
         <div>
-          <h2 className="font-mono text-xs uppercase tracking-widest text-muted mb-2">Schema Drift</h2>
+          <h2 className="font-mono text-sm font-semibold text-ink mb-2">Schema Drift</h2>
           <CodeBlock value={trace.schemaDiff} />
         </div>
       )}
@@ -143,7 +143,7 @@ function HopPanel({
 }): JSX.Element {
   return (
     <div className={`border rounded p-4 ${highlight ? "border-red-400" : "border-rule"}`}>
-      <h3 className={`font-mono text-xs uppercase tracking-widest mb-2 ${highlight ? "text-red-600" : "text-muted"}`}>
+      <h3 className={`font-mono text-xs mb-2 ${highlight ? "text-red-600" : "text-muted"}`}>
         {title}
         {highlight && <span className="ml-2 text-red-500">← failed here</span>}
       </h3>
