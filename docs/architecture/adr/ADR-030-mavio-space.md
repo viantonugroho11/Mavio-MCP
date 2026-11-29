@@ -194,10 +194,22 @@ does not change. Client secrets are `mss_*`. Effective-permission check lives in
 `@mavio/rbac` (`spaceScopeAllows`, `spaceEffectAllows`) and runs in
 `RouterService` before RBAC (scope) and after effect resolution (effect ceiling).
 
+Item 3 landed in `apps/server/src/space-oauth.ts` + `space-oauth.controller.ts`,
+gated by `MAVIO_SPACE_ENABLED=true` (404 otherwise). `GET /space/oauth/authorize`
+returns a JSON consent descriptor and `POST /space/oauth/authorize`
+(`decision=approve|deny`) returns `{ redirect }`; the HTML consent page is item 7.
+Consent requires a browser session cookie: bearer and Space tokens cannot
+grant. PKCE S256 is mandatory for every code exchange, confidential or public.
+Authorization codes (`msc_*`, 60 s) are single-use and a reused code revokes the
+grant's tokens. Refresh tokens (`msr_*`) rotate on each use, and a reused one
+revokes all tokens of the grant without removing consent. TTLs:
+`MAVIO_SPACE_ACCESS_TTL` (900 s), `MAVIO_SPACE_REFRESH_TTL` (30 d),
+`MAVIO_SPACE_CODE_TTL` (60 s).
+
 ## Action Items
 1. [x] Migration: `space_apps`, `space_app_secrets`, `space_grants`, `space_tokens`; repositories in `@mavio/registry`.
 2. [x] Guard: resolve `azp` JWT to `{ principal, app, grant }`; effective-permission check (RBAC ∧ scope ∧ effect ∧ app active).
-3. [ ] OAuth endpoints: authorize (consent UI), token (code+PKCE, client_credentials, refresh rotation), revoke.
+3. [x] OAuth endpoints: authorize (consent UI), token (code+PKCE, client_credentials, refresh rotation), revoke.
 4. [ ] REST gateway `/space/v1/tools*` over `RouterService.callTool` + HTTP error mapping + `Idempotency-Key`.
 5. [ ] Audit/metrics: add `appId`, `grantId` to `tool.invoke` events and Prometheus labels.
 6. [ ] OpenAPI 3.1 generation from the visible catalog.

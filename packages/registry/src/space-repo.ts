@@ -62,6 +62,8 @@ export interface ResolvedSpaceToken {
 
 export const SPACE_SECRET_PREFIX = "mss_";
 export const SPACE_TOKEN_PREFIX = "mst_";
+export const SPACE_CODE_PREFIX = "msc_";
+export const SPACE_REFRESH_PREFIX = "msr_";
 const MAX_ACTIVE_SECRETS = 2;
 
 export function hashSpaceSecret(value: string): string {
@@ -261,6 +263,12 @@ export class SpaceRepository {
         .where("grant_id", "=", grantId)
         .where("revoked_at", "is", null)
         .execute();
+      await trx
+        .updateTable("space_refresh_tokens")
+        .set({ revoked_at: sql`now()` })
+        .where("grant_id", "=", grantId)
+        .where("revoked_at", "is", null)
+        .execute();
     });
   }
 
@@ -334,6 +342,155 @@ export class SpaceRepository {
         appActive: row.app_status === "active",
       },
     };
+  }
+
+  /** Single-use authorization code bound to a grant, redirect URI and PKCE challenge. */
+  async createAuthCode(input: {
+    grantId: string;
+    redirectUri: string;
+    codeChallenge: string;
+    ttlSeconds: number;
+  }): Promise<string> {
+    const code = newOpaque(SPACE_CODE_PREFIX);
+    await this.db
+      .insertInto("space_auth_codes")
+      .values({
+        code_hash: hashSpaceSecret(code),
+        grant_id: input.grantId,
+        redirect_uri: input.redirectUri,
+        code_challenge: input.codeChallenge,
+        expires_at: new Date(Date.now() + input.ttlSeconds * 1000),
+      })
+      .execute();
+    return code;
+  }
+
+  /**
+   * Marks the code used and returns it, atomically. A second redemption, an
+   * expired code, or a revoked grant returns null. On reuse every token of the
+   * grant is revoked (RFC 6749 §4.1.2).
+   */
+  async consumeAuthCode(
+    code: string,
+  ): Promise<{ grantId: string; appId: string; redirectUri: string; codeChallenge: string; scopes: string[] } | null> {
+    const hash = hashSpaceSecret(code);
+    const row = await this.db
+      .updateTable("space_auth_codes")
+      .set({ used_at: sql`now()` })
+      .where("code_hash", "=", hash)
+      .where("used_at", "is", null)
+      .returning(["grant_id", "redirect_uri", "code_challenge", "expires_at"])
+      .executeTakeFirst();
+    if (!row) {
+      const reused = await this.db
+        .selectFrom("space_auth_codes")
+        .select("grant_id")
+        .where("code_hash", "=", hash)
+        .executeTakeFirst();
+      if (reused) await this.revokeTokensForGrant(reused.grant_id);
+      return null;
+    }
+    if (row.expires_at.getTime() <= Date.now()) return null;
+    const grant = await this.db
+      .selectFrom("space_grants")
+      .select(["app_id", "scopes"])
+      .where("id", "=", row.grant_id)
+      .where("revoked_at", "is", null)
+      .executeTakeFirst();
+    if (!grant) return null;
+    return {
+      grantId: row.grant_id,
+      appId: grant.app_id,
+      redirectUri: row.redirect_uri,
+      codeChallenge: row.code_challenge,
+      scopes: grant.scopes,
+    };
+  }
+
+  async issueRefreshToken(grantId: string, ttlSeconds: number): Promise<string> {
+    const token = newOpaque(SPACE_REFRESH_PREFIX);
+    await this.db
+      .insertInto("space_refresh_tokens")
+      .values({
+        token_hash: hashSpaceSecret(token),
+        grant_id: grantId,
+        expires_at: new Date(Date.now() + ttlSeconds * 1000),
+      })
+      .execute();
+    return token;
+  }
+
+  /**
+   * Rotates a refresh token. Presenting an already-rotated token is treated as
+   * theft: every access and refresh token of the grant is revoked.
+   */
+  async rotateRefreshToken(
+    token: string,
+    appId: string,
+  ): Promise<{ grantId: string } | { reuse: true } | null> {
+    const hash = hashSpaceSecret(token);
+    const row = await this.db
+      .selectFrom("space_refresh_tokens as r")
+      .innerJoin("space_grants as g", "g.id", "r.grant_id")
+      .select(["r.id", "r.grant_id", "r.expires_at", "r.revoked_at", "r.rotated_at", "g.app_id", "g.revoked_at as grant_revoked_at"])
+      .where("r.token_hash", "=", hash)
+      .executeTakeFirst();
+    if (!row || row.app_id !== appId) return null;
+    if (row.rotated_at) {
+      await this.revokeTokensForGrant(row.grant_id);
+      return { reuse: true };
+    }
+    if (row.revoked_at || row.grant_revoked_at || row.expires_at.getTime() <= Date.now()) return null;
+    const claimed = await this.db
+      .updateTable("space_refresh_tokens")
+      .set({ rotated_at: sql`now()` })
+      .where("id", "=", row.id)
+      .where("rotated_at", "is", null)
+      .executeTakeFirst();
+    if (claimed.numUpdatedRows === 0n) {
+      await this.revokeTokensForGrant(row.grant_id);
+      return { reuse: true };
+    }
+    return { grantId: row.grant_id };
+  }
+
+  /** Revokes all access + refresh tokens of a grant; consent itself stays. */
+  async revokeTokensForGrant(grantId: string): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable("space_tokens")
+        .set({ revoked_at: sql`now()` })
+        .where("grant_id", "=", grantId)
+        .where("revoked_at", "is", null)
+        .execute();
+      await trx
+        .updateTable("space_refresh_tokens")
+        .set({ revoked_at: sql`now()` })
+        .where("grant_id", "=", grantId)
+        .where("revoked_at", "is", null)
+        .execute();
+    });
+  }
+
+  /** RFC 7009: revoke an access or refresh token presented by its own app. */
+  async revokeAnyToken(token: string, appId: string): Promise<void> {
+    const hash = hashSpaceSecret(token);
+    if (token.startsWith(SPACE_REFRESH_PREFIX)) {
+      const row = await this.db
+        .selectFrom("space_refresh_tokens as r")
+        .innerJoin("space_grants as g", "g.id", "r.grant_id")
+        .select(["r.grant_id", "g.app_id"])
+        .where("r.token_hash", "=", hash)
+        .executeTakeFirst();
+      if (row && row.app_id === appId) await this.revokeTokensForGrant(row.grant_id);
+      return;
+    }
+    await this.db
+      .updateTable("space_tokens")
+      .set({ revoked_at: sql`now()` })
+      .where("token_hash", "=", hash)
+      .where("app_id", "=", appId)
+      .execute();
   }
 
   async purgeExpiredTokens(): Promise<number> {

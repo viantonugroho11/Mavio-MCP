@@ -386,6 +386,32 @@ async function main(): Promise<void> {
     CREATE INDEX IF NOT EXISTS space_tokens_expiry_idx ON space_tokens (expires_at);
   `.execute(db);
 
+  // ADR-030 item 3: OAuth authorization codes + rotating refresh tokens
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_auth_codes (
+      id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      code_hash      text NOT NULL UNIQUE,
+      grant_id       uuid NOT NULL REFERENCES space_grants(id) ON DELETE CASCADE,
+      redirect_uri   text NOT NULL,
+      code_challenge text NOT NULL,
+      expires_at     timestamptz NOT NULL,
+      used_at        timestamptz,
+      created_at     timestamptz NOT NULL DEFAULT now()
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_refresh_tokens (
+      id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      token_hash  text NOT NULL UNIQUE,
+      grant_id    uuid NOT NULL REFERENCES space_grants(id) ON DELETE CASCADE,
+      expires_at  timestamptz NOT NULL,
+      revoked_at  timestamptz,
+      rotated_at  timestamptz,
+      created_at  timestamptz NOT NULL DEFAULT now()
+    );
+  `.execute(db);
+
   await db.destroy();
   console.log("migrations applied");
 }
