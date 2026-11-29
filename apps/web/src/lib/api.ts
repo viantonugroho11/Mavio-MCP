@@ -284,6 +284,7 @@ export interface AuthProvider {
   displayName: string;
   loginUrl: string;
   type?: "oidc" | "local";
+  brand?: "google";
 }
 
 export interface Me {
