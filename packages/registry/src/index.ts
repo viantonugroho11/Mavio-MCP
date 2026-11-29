@@ -45,6 +45,21 @@ export {
   type CreateLocalUserInput,
 } from "./local-user-repo.js";
 export {
+  SpaceRepository,
+  SpaceScopeError,
+  validateRequestedScopes,
+  hashSpaceSecret,
+  SPACE_SECRET_PREFIX,
+  SPACE_TOKEN_PREFIX,
+  type SpaceApp,
+  type SpaceAppType,
+  type SpaceAppStatus,
+  type CreateSpaceAppInput,
+  type SpaceGrant,
+  type IssuedSpaceToken,
+  type ResolvedSpaceToken,
+} from "./space-repo.js";
+export {
   TraceRepository,
   type TraceInput,
   type TraceRecord,

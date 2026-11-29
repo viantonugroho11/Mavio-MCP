@@ -1,10 +1,10 @@
 import { Body, Controller, Inject, Post, Query, Req, Res, UseInterceptors } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { MCPFrame } from "@mavio/core";
-import { RbacRepository } from "@mavio/registry";
+import { RbacRepository, SpaceRepository } from "@mavio/registry";
 import { RouterService } from "./router.service.js";
 import { RateLimitInterceptor } from "./rate-limit.interceptor.js";
-import { RBAC_REPO } from "./rbac.module.js";
+import { RBAC_REPO, SPACE_REPO } from "./rbac.module.js";
 import { resolvePrincipalFromRequest } from "./principal-resolver.js";
 import { SseSessionRegistry } from "./sse.registry.js";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
@@ -19,6 +19,7 @@ export class RouterController {
     private readonly sseRegistry: SseSessionRegistry,
     private readonly streamable: StreamableHttpSessionRegistry,
     private readonly mcpSessions: McpSessionStore,
+    @Inject(SPACE_REPO) private readonly space: SpaceRepository,
   ) {}
 
   @Post()
@@ -28,7 +29,7 @@ export class RouterController {
     @Res({ passthrough: true }) res: Response,
     @Query("sid") sid?: string,
   ): Promise<MCPFrame | void> {
-    const principal = await resolvePrincipalFromRequest(req, this.rbac);
+    const principal = await resolvePrincipalFromRequest(req, this.rbac, { space: this.space });
     const streamableSid = (req.headers["mcp-session-id"] as string | undefined) ?? undefined;
     const accept = (req.headers["accept"] as string | undefined) ?? "";
 

@@ -43,7 +43,7 @@ describe("RouterController Streamable HTTP", () => {
   beforeEach(() => {
     streamableReg = new StreamableHttpSessionRegistry();
     sseReg = new SseSessionRegistry();
-    controller = new RouterController(routerStub, rbacStub, sseReg, streamableReg, new McpSessionStore());
+    controller = new RouterController(routerStub, rbacStub, sseReg, streamableReg, new McpSessionStore(), {} as any);
     routerStub.handle.mockClear();
   });
 

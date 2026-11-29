@@ -49,3 +49,12 @@ export interface RoleProvider {
 
 export { BUILTIN_ROLES, getBuiltinRole } from "./roles.js";
 export { BuiltinRbacEngine } from "./engine.js";
+export {
+  isValidSpaceScope,
+  maxEffectFromScopes,
+  effectWithin,
+  spaceScopeAllows,
+  spaceEffectAllows,
+  spaceContextOf,
+} from "./space.js";
+export type { SpaceEffect, SpaceContext, SpaceDecision } from "./space.js";

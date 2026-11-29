@@ -172,6 +172,50 @@ export interface LocalUsersTable {
   updated_at: Generated<Date>;
 }
 
+export interface SpaceAppsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  name: string;
+  owner_principal_id: string;
+  service_principal_id: string;
+  type: string;
+  redirect_uris: string[];
+  allowed_scopes: string[];
+  status: string;
+  requires_approval: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface SpaceAppSecretsTable {
+  id: Generated<string>;
+  app_id: string;
+  secret_hash: string;
+  created_at: Generated<Date>;
+  last_used_at: Date | null;
+  revoked_at: Date | null;
+}
+
+export interface SpaceGrantsTable {
+  id: Generated<string>;
+  app_id: string;
+  principal_id: string;
+  scopes: string[];
+  granted_at: Generated<Date>;
+  revoked_at: Date | null;
+}
+
+export interface SpaceTokensTable {
+  id: Generated<string>;
+  token_hash: string;
+  app_id: string;
+  grant_id: string | null;
+  principal_id: string;
+  expires_at: Date;
+  created_at: Generated<Date>;
+  revoked_at: Date | null;
+}
+
 export interface Database {
   servers: ServersTable;
   local_users: LocalUsersTable;
@@ -186,4 +230,8 @@ export interface Database {
   principal_upstream_credentials: PrincipalUpstreamCredentialsTable;
   event_routes: EventRoutesTable;
   invocation_traces: InvocationTracesTable;
+  space_apps: SpaceAppsTable;
+  space_app_secrets: SpaceAppSecretsTable;
+  space_grants: SpaceGrantsTable;
+  space_tokens: SpaceTokensTable;
 }

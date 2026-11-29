@@ -35,6 +35,7 @@ Every non-trivial architectural decision lives here as an immutable, numbered re
 | [ADR-027](ADR-027-session-migration.md) | Session continuity across replicas (shared SessionStore) | Accepted (partial) |
 | [ADR-028](ADR-028-resource-subscription-fanout.md) | Resource subscription fan-out + polling shim | Proposed |
 | [ADR-029](ADR-029-meta-tool-surface.md) | Meta-tool surface — search, schema, execute instead of a flat tool list | Proposed |
+| [ADR-030](ADR-030-mavio-space.md) | Mavio Space — registered apps call MCP tools on behalf of users | Proposed |
 
 ## Template
 New ADRs must follow [`ADR-000-template.md`](ADR-000-template.md).

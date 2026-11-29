@@ -2,7 +2,7 @@ import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import type { MCPFrame, Principal, ServerCapabilities, ServerDescriptor, ToolDefinition } from "@mavio/core";
 import { McpSessionStore } from "./mcp-session.store.js";
 import { CircuitBreaker, CircuitOpenError, NotFoundError } from "@mavio/core";
-import { Actions, type PolicyEngine } from "@mavio/rbac";
+import { Actions, spaceContextOf, spaceEffectAllows, spaceScopeAllows, type PolicyEngine } from "@mavio/rbac";
 import { Registry, TraceRepository } from "@mavio/registry";
 import type { FailStage, HopRecord } from "@mavio/registry";
 import { TransportManager, type Session } from "@mavio/transport";
@@ -209,6 +209,12 @@ export class RouterService implements OnModuleInit {
     toolName: string,
   ): Promise<{ allowed: boolean; reason?: string }> {
     if (!principal || principal.scopes.includes("*")) return { allowed: true };
+    // ADR-030: a Space app is bounded by its grant before the user's RBAC is asked.
+    const space = spaceContextOf(principal.attributes);
+    if (space) {
+      const scoped = spaceScopeAllows(space, descriptor.id, toolName);
+      if (!scoped.allowed) return scoped;
+    }
     return this.policy.can(principal, Actions.ToolInvoke, {
       workspace: descriptor.workspaceId,
       project: descriptor.projectId,
@@ -316,6 +322,11 @@ export class RouterService implements OnModuleInit {
     if (!tool) return errorFrame(frame.id, -32001, `tool ${fqName} not found`);
     const schema = tool.inputSchema as Record<string, unknown>;
     const effect = resolveToolEffect(tool, descriptor.metadata as Record<string, unknown> | undefined);
+    const spaceCtx = spaceContextOf(principal?.attributes);
+    if (spaceCtx) {
+      const effectDecision = spaceEffectAllows(spaceCtx, effect);
+      if (!effectDecision.allowed) return errorFrame(frame.id, -32003, `authz denied: ${effectDecision.reason}`);
+    }
 
     const perServerRpm = Number(
       (descriptor.metadata as { rateLimitRpm?: number } | undefined)?.rateLimitRpm ?? 0,

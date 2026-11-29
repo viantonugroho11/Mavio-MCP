@@ -320,6 +320,72 @@ async function main(): Promise<void> {
       ON local_users (username);
   `.execute(db);
 
+  // ADR-030 Mavio Space
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_apps (
+      id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      workspace_id         text NOT NULL,
+      name                 text NOT NULL,
+      owner_principal_id   text NOT NULL,
+      service_principal_id text NOT NULL REFERENCES principals(id) ON DELETE CASCADE,
+      type                 text NOT NULL CHECK (type IN ('confidential', 'public')),
+      redirect_uris        text[] NOT NULL DEFAULT '{}',
+      allowed_scopes       text[] NOT NULL DEFAULT '{}',
+      status               text NOT NULL DEFAULT 'suspended' CHECK (status IN ('active', 'suspended')),
+      requires_approval    boolean NOT NULL DEFAULT true,
+      created_at           timestamptz NOT NULL DEFAULT now(),
+      updated_at           timestamptz NOT NULL DEFAULT now()
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS space_apps_workspace_idx ON space_apps (workspace_id);
+  `.execute(db);
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_app_secrets (
+      id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      app_id       uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      secret_hash  text NOT NULL UNIQUE,
+      created_at   timestamptz NOT NULL DEFAULT now(),
+      last_used_at timestamptz,
+      revoked_at   timestamptz
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_grants (
+      id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      app_id       uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      principal_id text NOT NULL,
+      scopes       text[] NOT NULL DEFAULT '{}',
+      granted_at   timestamptz NOT NULL DEFAULT now(),
+      revoked_at   timestamptz
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS space_grants_active_uq
+      ON space_grants (app_id, principal_id) WHERE revoked_at IS NULL;
+  `.execute(db);
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_tokens (
+      id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      token_hash   text NOT NULL UNIQUE,
+      app_id       uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      grant_id     uuid REFERENCES space_grants(id) ON DELETE CASCADE,
+      principal_id text NOT NULL,
+      expires_at   timestamptz NOT NULL,
+      created_at   timestamptz NOT NULL DEFAULT now(),
+      revoked_at   timestamptz
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS space_tokens_expiry_idx ON space_tokens (expires_at);
+  `.execute(db);
+
   await db.destroy();
   console.log("migrations applied");
 }
