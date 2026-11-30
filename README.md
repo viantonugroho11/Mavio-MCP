@@ -80,39 +80,36 @@ The full list with config flags is in **[docs/FEATURES.md](docs/FEATURES.md)**.
 
 ## Quick start
 
-Requires **Node 20.11+**, **pnpm 9** and **Docker**.
+Requires **Docker**. Install the `mavio` command with npm (Node 20.11+):
 
 ```bash
-git clone https://github.com/viantonugroho11/Mavio-MCP.git
-cd Mavio-MCP
-pnpm install && pnpm build
-
-docker compose up -d                                   # Postgres + Redis
-cp .env.example .env && set -a && . ./.env && set +a
-pnpm --filter @mavio/registry migrate
-
-cp mavio.config.example.yaml mavio.config.yaml
-pnpm --filter @mavio/server start                      # API + MCP on :4000
+npm i -g mavio-mcp
 ```
 
-In another terminal, import an API and list its tools:
+or without Node, on macOS or Linux:
 
 ```bash
-node apps/cli/dist/index.js import openapi \
-  --id petstore --url https://petstore3.swagger.io/api/v3/openapi.json
-
-curl -s -X POST http://localhost:4000/mcp \
-  -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq
+curl -fsSL https://raw.githubusercontent.com/viantonugroho11/Mavio-MCP/main/install.sh | sh
 ```
 
-Start the web console on `http://localhost:3000`:
+Start Mavio and import an API:
 
 ```bash
-pnpm --filter @mavio/web dev
+mavio up                       # console http://localhost:3000, MCP http://localhost:4000/mcp
+mavio import openapi --id petstore --url https://petstore3.swagger.io/api/v3/openapi.json
+mavio import approve petstore
 ```
 
-Docker Compose, Helm and Kubernetes setups are in **[docs/INSTALL.md](docs/INSTALL.md)**.
+`mavio up` creates `~/.mavio` with a config and generated secrets, starts Postgres, Redis, the server and the console, and prints the admin API key once. Add `--single-user` to skip sign-in on your own machine.
+
+| Command | Does |
+|---|---|
+| `mavio up` / `mavio down` | Start or stop everything |
+| `mavio status` · `mavio logs [server]` · `mavio doctor` | Check what is running and why it isn't |
+| `mavio open` | Open the console |
+| `mavio import …` · `mavio servers list` | Add and list MCP servers |
+
+Building from source, Helm and Kubernetes: **[docs/INSTALL.md](docs/INSTALL.md)** and **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 ## Connect an MCP client
 

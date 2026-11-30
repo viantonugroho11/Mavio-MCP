@@ -31,10 +31,10 @@ Two ways to get the `mavio` command. Both install the same CLI version.
 
 | Method | Command | Needs |
 |---|---|---|
-| npm | `npm i -g @mavio/cli` (or `npx @mavio/cli up`) | Node ≥ 20.11 |
+| npm | `npm i -g mavio-mcp` (or `npx mavio-mcp up`) | Node ≥ 20.11 |
 | Script | `curl -fsSL https://raw.githubusercontent.com/viantonugroho11/Mavio-MCP/main/install.sh \| sh` | nothing (macOS, Linux; x64, arm64) |
 
-- **npm package `@mavio/cli`.** Bundled with tsup so internal `@mavio/*`
+- **npm package `mavio-mcp`** (the `@mavio` scope is not ours). Bundled with tsup so internal `@mavio/*`
   packages are inlined; only real third-party dependencies remain.
 - **Binaries.** Built per platform with Node single executable applications
   (`node --experimental-sea-config`), attached to each GitHub Release with a
@@ -111,11 +111,11 @@ web, so a person on a laptop gets a working console with no sign-in.
 3. Build SEA binaries for darwin-arm64, darwin-x64, linux-x64, linux-arm64;
    build the server and web tarballs; write `SHA256SUMS`; attach all to the
    GitHub Release.
-4. Publish `@mavio/cli` to npm with provenance.
+4. Publish `mavio-mcp` to npm with provenance.
 
 ### After this ADR the README quick start becomes
 ```bash
-npm i -g @mavio/cli          # or: curl -fsSL …/install.sh | sh
+npm i -g mavio-mcp          # or: curl -fsSL …/install.sh | sh
 mavio up                     # console http://localhost:3000, MCP http://localhost:4000/mcp
 mavio import openapi --id petstore --url https://petstore3.swagger.io/api/v3/openapi.json
 ```
@@ -163,5 +163,5 @@ fetching the runtime on demand. B is a good first step but does not deliver
 5. [x] `mavio up/down/status/logs/open/doctor` for the docker runtime.
 6. [ ] Native runtime: release tarballs, download + checksum, process supervisor, logs.
 7. [ ] Existing commands switched to HTTP with the stored admin key.
-8. [ ] SEA binaries, `SHA256SUMS`, `install.sh`; npm publish with provenance.
+8. [x] SEA binaries, `SHA256SUMS`, `install.sh`; npm publish with provenance.
 9. [ ] README quick start, docs/INSTALL.md, CONTRIBUTING.md (build from source).
