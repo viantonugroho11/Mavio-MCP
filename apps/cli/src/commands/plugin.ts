@@ -1,3 +1,4 @@
+import { defaultApiUrl } from "../home.js";
 import type { Command } from "commander";
 import kleur from "kleur";
 import { request } from "undici";
@@ -13,7 +14,7 @@ interface PluginView {
 
 const commonOpts = (cmd: Command): Command =>
   cmd
-    .option("--api <url>", "Mavio admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key");
 
 function authHeaders(key?: string): Record<string, string> {

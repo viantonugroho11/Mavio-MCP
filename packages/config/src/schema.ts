@@ -87,6 +87,73 @@ const ApiKeyProvider = z.object({
 
 const AuthProvider = z.discriminatedUnion("type", [ApiKeyProvider]);
 
+/** A whole domain name: lower-case labels, no `@`, no wildcards. */
+const Domain = z
+  .string()
+  .transform((s) => s.trim().toLowerCase())
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+        "must be a plain domain such as acme.com (no @, no wildcards)",
+      ),
+  );
+
+const Email = z
+  .string()
+  .transform((s) => s.trim().toLowerCase())
+  .pipe(z.string().email());
+
+/** ADR-031 admission policy for one OIDC provider. */
+const OidcPolicy = z.object({
+  allowedDomains: z.array(Domain).default([]),
+  requireHostedDomain: z.boolean().default(false),
+  requireVerifiedEmail: z.boolean().default(true),
+  defaultRole: z.string().min(1).optional(),
+  hdHint: Domain.optional(),
+});
+
+const OidcProviderConfig = z
+  .object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+    displayName: z.string().optional(),
+    issuer: z.string().url(),
+    clientId: z.string().min(1),
+    clientSecretRef: z.string().min(1),
+    redirectUri: z.string().url(),
+    scopes: z.array(z.string()).default(["openid", "profile", "email"]),
+    enabled: z.boolean().default(true),
+    policy: OidcPolicy.default({}),
+  })
+  .refine((p) => !p.policy.requireHostedDomain || p.policy.allowedDomains.length > 0, {
+    message: "policy.requireHostedDomain needs at least one entry in policy.allowedDomains",
+    path: ["policy", "allowedDomains"],
+  });
+
+const OidcAdmin = z.object({ email: Email, role: z.string().min(1) });
+
+const OidcConfig = z
+  .object({
+    providers: z.array(OidcProviderConfig).default([]),
+    /** Email -> role. YAML only; never settable from the DB or API. */
+    admins: z.array(OidcAdmin).default([]),
+    allowPolicyOverride: z.boolean().default(false),
+    maxDefaultRole: z.string().default("viewer"),
+  })
+  .superRefine((cfg, ctx) => {
+    const ids = new Set<string>();
+    cfg.providers.forEach((p, i) => {
+      if (ids.has(p.id)) ctx.addIssue({ code: "custom", message: `duplicate provider id ${p.id}`, path: ["providers", i, "id"] });
+      ids.add(p.id);
+    });
+    const emails = new Set<string>();
+    cfg.admins.forEach((a, i) => {
+      if (emails.has(a.email)) ctx.addIssue({ code: "custom", message: `duplicate admin ${a.email}`, path: ["admins", i, "email"] });
+      emails.add(a.email);
+    });
+  });
+
 export const MavioConfigSchema = z.object({
   version: z.literal(1),
   mavio: z.object({
@@ -97,6 +164,7 @@ export const MavioConfigSchema = z.object({
   cache: z.object({ url: z.string() }),
   auth: z.object({
     providers: z.array(AuthProvider).default([{ type: "apiKey", id: "default" }]),
+    oidc: OidcConfig.default({}),
   }),
   workspaces: z
     .array(
@@ -113,6 +181,7 @@ export const MavioConfigSchema = z.object({
   router: z
     .object({
       endpoint: z.string().default("/mcp"),
+      maxResultChars: z.number().int().positive().default(60_000),
       rateLimit: z
         .object({ rpm: z.number(), burst: z.number() })
         .optional(),
@@ -129,3 +198,7 @@ export const MavioConfigSchema = z.object({
 
 export type MavioConfig = z.infer<typeof MavioConfigSchema>;
 export type ServerConfigEntry = z.infer<typeof ServerConfig>;
+export type OidcConfigEntry = z.infer<typeof OidcConfig>;
+export type OidcProviderConfigEntry = z.infer<typeof OidcProviderConfig>;
+export type OidcPolicyEntry = z.infer<typeof OidcPolicy>;
+export type OidcAdminEntry = z.infer<typeof OidcAdmin>;

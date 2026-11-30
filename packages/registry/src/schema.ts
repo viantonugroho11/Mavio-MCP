@@ -45,6 +45,8 @@ export interface RoleAssignmentsTable {
   project_id: string | null;
   server_id: string | null;
   tool_name: string | null;
+  /** ADR-031: 'manual' or 'oidc-policy'. */
+  source: Generated<string>;
   created_at: Generated<Date>;
 }
 
@@ -142,8 +144,104 @@ export interface EventRoutesTable {
   updated_at: Generated<Date>;
 }
 
+export interface InvocationTracesTable {
+  id: Generated<string>;
+  timestamp: Generated<Date>;
+  principal_id: string | null;
+  workspace_id: string;
+  server_id: string;
+  tool_name: string;
+  client_request: unknown;
+  backend_request: unknown;
+  backend_response: unknown;
+  client_response: unknown;
+  hops: unknown;
+  fail_stage: string | null;
+  schema_diff: unknown | null;
+  node_id: string | null;
+  latency_ms: number;
+}
+
+export interface LocalUsersTable {
+  id: Generated<string>;
+  username: string;
+  email: string | null;
+  display_name: string;
+  password_hash: string;
+  workspace_id: Generated<string>;
+  enabled: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface SpaceAppsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  name: string;
+  owner_principal_id: string;
+  service_principal_id: string;
+  type: string;
+  redirect_uris: string[];
+  allowed_scopes: string[];
+  status: string;
+  requires_approval: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface SpaceAppSecretsTable {
+  id: Generated<string>;
+  app_id: string;
+  secret_hash: string;
+  created_at: Generated<Date>;
+  last_used_at: Date | null;
+  revoked_at: Date | null;
+}
+
+export interface SpaceGrantsTable {
+  id: Generated<string>;
+  app_id: string;
+  principal_id: string;
+  scopes: string[];
+  granted_at: Generated<Date>;
+  revoked_at: Date | null;
+}
+
+export interface SpaceTokensTable {
+  id: Generated<string>;
+  token_hash: string;
+  app_id: string;
+  grant_id: string | null;
+  principal_id: string;
+  expires_at: Date;
+  created_at: Generated<Date>;
+  revoked_at: Date | null;
+}
+
+export interface SpaceAuthCodesTable {
+  id: Generated<string>;
+  code_hash: string;
+  grant_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: Generated<Date>;
+}
+
+export interface SpaceRefreshTokensTable {
+  id: Generated<string>;
+  token_hash: string;
+  grant_id: string;
+  expires_at: Date;
+  revoked_at: Date | null;
+  rotated_at: Date | null;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   servers: ServersTable;
+  local_users: LocalUsersTable;
   capability_snapshots: CapabilitySnapshotsTable;
   principals: PrincipalsTable;
   role_assignments: RoleAssignmentsTable;
@@ -154,4 +252,11 @@ export interface Database {
   audit_logs: AuditLogsTable;
   principal_upstream_credentials: PrincipalUpstreamCredentialsTable;
   event_routes: EventRoutesTable;
+  invocation_traces: InvocationTracesTable;
+  space_apps: SpaceAppsTable;
+  space_app_secrets: SpaceAppSecretsTable;
+  space_grants: SpaceGrantsTable;
+  space_tokens: SpaceTokensTable;
+  space_auth_codes: SpaceAuthCodesTable;
+  space_refresh_tokens: SpaceRefreshTokensTable;
 }

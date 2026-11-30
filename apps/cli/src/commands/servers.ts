@@ -1,3 +1,4 @@
+import { defaultApiUrl } from "../home.js";
 import type { Command } from "commander";
 import kleur from "kleur";
 import { request } from "undici";
@@ -8,7 +9,7 @@ export function registerServers(program: Command): void {
   cmd
     .command("list")
     .description("List servers via admin API")
-    .option("--api <url>", "Mavio admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: { api: string; key?: string }) => {
       const key = opts.key ?? process.env.MAVIO_ADMIN_API_KEY ?? "";

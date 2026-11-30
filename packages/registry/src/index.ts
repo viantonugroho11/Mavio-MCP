@@ -39,6 +39,37 @@ export {
   type McpTarget,
   type EventAuth,
 } from "./event-route-repo.js";
+export {
+  LocalUserRepository,
+  type LocalUser,
+  type CreateLocalUserInput,
+} from "./local-user-repo.js";
+export {
+  SpaceRepository,
+  SpaceScopeError,
+  validateRequestedScopes,
+  hashSpaceSecret,
+  SPACE_SECRET_PREFIX,
+  SPACE_TOKEN_PREFIX,
+  SPACE_CODE_PREFIX,
+  SPACE_REFRESH_PREFIX,
+  type SpaceApp,
+  type SpaceAppType,
+  type SpaceAppStatus,
+  type CreateSpaceAppInput,
+  type SpaceGrant,
+  type SpaceAppSecretInfo,
+  type IssuedSpaceToken,
+  type ResolvedSpaceToken,
+} from "./space-repo.js";
+export {
+  TraceRepository,
+  type TraceInput,
+  type TraceRecord,
+  type TraceFilter,
+  type FailStage,
+  type HopRecord,
+} from "./trace-repo.js";
 
 export interface RegisterInput extends Omit<ServerDescriptor, "version"> {
   version?: string;
@@ -265,3 +296,4 @@ export class Registry {
     };
   }
 }
+export { runMigrations } from "./migrations.js";

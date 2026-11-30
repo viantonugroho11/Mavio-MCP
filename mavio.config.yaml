@@ -1,0 +1,57 @@
+version: 1
+
+mavio:
+  publicUrl: http://localhost:4000
+  dataDir: ./.mavio
+
+database:
+  url: ${MAVIO_DB_URL}
+
+cache:
+  url: ${MAVIO_REDIS_URL}
+
+auth:
+  providers:
+    - type: apiKey
+      id: default
+  # Sign in with Google (ADR-031). Uncomment, then set GOOGLE_CLIENT_ID and
+  # GOOGLE_CLIENT_SECRET. In Google Cloud Console, add the redirectUri below as
+  # an authorized redirect URI for the OAuth client.
+  # oidc:
+  #   providers:
+  #     - id: google
+  #       displayName: Google
+  #       issuer: https://accounts.google.com
+  #       clientId: ${GOOGLE_CLIENT_ID}
+  #       clientSecretRef: env:GOOGLE_CLIENT_SECRET
+  #       redirectUri: http://localhost:4000/auth/google/callback
+  #       policy:
+  #         allowedDomains: [acme.com]   # only these Workspace domains
+  #         requireHostedDomain: true    # reject personal gmail.com accounts
+  #         defaultRole: viewer
+  #         hdHint: acme.com
+  #   admins:                            # YAML only
+  #     - email: you@acme.com
+  #       role: owner
+
+workspaces:
+  - id: default
+    name: Default Workspace
+    projects:
+      - id: sandbox
+        name: Sandbox
+
+servers:
+  - id: example-openapi
+    workspace: default
+    project: sandbox
+    source:
+      type: openapi
+      url: https://petstore3.swagger.io/api/v3/openapi.json
+    transport:
+      type: http
+      baseUrl: https://petstore3.swagger.io/api/v3
+    tags: [example]
+
+router:
+  endpoint: /mcp

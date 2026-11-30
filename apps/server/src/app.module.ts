@@ -1,12 +1,16 @@
-import { Module } from "@nestjs/common";
+import { Inject, Module, OnModuleInit } from "@nestjs/common";
+import type { MavioMetrics } from "@mavio/observability";
+import type { Redis } from "@mavio/cache";
+import { METRICS } from "./observability.module.js";
 import { AppConfigModule } from "./config.module.js";
-import { CacheModule } from "./cache.module.js";
+import { CacheModule, REDIS, REDIS_PUSH_SUB } from "./cache.module.js";
 import { RegistryModule } from "./registry.module.js";
 import { RbacModule } from "./rbac.module.js";
 import { AuthModule } from "./auth.module.js";
 import { AuthController } from "./auth.controller.js";
 import { SessionModule } from "./session.module.js";
 import { LoginController } from "./login.controller.js";
+import { HealthController } from "./health.controller.js";
 import { SseController } from "./sse.controller.js";
 import { HealthModule, HealthProber } from "./health.module.js";
 import { RouterController } from "./router.controller.js";
@@ -40,6 +44,30 @@ import { EventBridgeSupervisor } from "./event-bridge.supervisor.js";
 import { EVENT_CONSUMER_REGISTRY, EventConsumerRegistry } from "./event-consumer.js";
 import { StreamableHttpController } from "./streamable-http.controller.js";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
+import { RedisStreamableSessionStore } from "./redis-streamable-session-store.js";
+import { McpSessionStore } from "./mcp-session.store.js";
+import { McpSessionsController } from "./mcp-sessions.controller.js";
+import { InspectorModule } from "./inspector.module.js";
+import { TraceModule } from "./trace.module.js";
+import { TraceController } from "./trace.controller.js";
+import { LocalAuthModule } from "./local-auth.module.js";
+import { LocalAuthController } from "./local-auth.controller.js";
+import { SpaceOAuthController } from "./space-oauth.controller.js";
+import { SpaceGatewayController } from "./space-gateway.controller.js";
+import { SpaceAdminController } from "./space-admin.controller.js";
+
+class AppBootstrapService implements OnModuleInit {
+  constructor(
+    private readonly streamableRegistry: StreamableHttpSessionRegistry,
+    @Inject(METRICS) private readonly metrics: MavioMetrics,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(REDIS_PUSH_SUB) private readonly pushSub: Redis,
+  ) {}
+  onModuleInit(): void {
+    this.streamableRegistry.setMetrics(this.metrics);
+    this.streamableRegistry.setPubSub(this.redis, this.pushSub);
+  }
+}
 
 @Module({
   imports: [
@@ -55,6 +83,9 @@ import { StreamableHttpSessionRegistry } from "./streamable-http.session-registr
     AuditModule,
     ExternalRegistryModule,
     UpstreamAuthModule,
+    InspectorModule,
+    TraceModule,
+    LocalAuthModule,
   ],
   controllers: [
     RouterController,
@@ -65,6 +96,7 @@ import { StreamableHttpSessionRegistry } from "./streamable-http.session-registr
     PlaygroundController,
     AuthController,
     LoginController,
+    HealthController,
     SseController,
     StreamableHttpController,
     PluginsController,
@@ -75,6 +107,12 @@ import { StreamableHttpSessionRegistry } from "./streamable-http.session-registr
     UpstreamAdminController,
     VaultAdminController,
     EventsController,
+    TraceController,
+    LocalAuthController,
+    McpSessionsController,
+    SpaceOAuthController,
+    SpaceGatewayController,
+    SpaceAdminController,
   ],
   providers: [
     RouterService,
@@ -85,13 +123,22 @@ import { StreamableHttpSessionRegistry } from "./streamable-http.session-registr
     GraphqlDispatcher,
     HealthProber,
     SseSessionRegistry,
-    StreamableHttpSessionRegistry,
+    {
+      provide: StreamableHttpSessionRegistry,
+      inject: [REDIS],
+      useFactory: (redis: Redis): StreamableHttpSessionRegistry =>
+        new StreamableHttpSessionRegistry(undefined, new RedisStreamableSessionStore(redis)),
+    },
     EventDispatcherService,
     EventBridgeSupervisor,
     {
       provide: EVENT_CONSUMER_REGISTRY,
       useFactory: (): EventConsumerRegistry => new EventConsumerRegistry(),
     },
+    AppBootstrapService,
+    // Factory, not a class provider: the constructor takes a plain options
+    // object, which Nest would otherwise try to inject as `Object`.
+    { provide: McpSessionStore, useFactory: (): McpSessionStore => new McpSessionStore() },
   ],
 })
 export class AppModule {}

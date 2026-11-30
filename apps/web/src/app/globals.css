@@ -3,4 +3,66 @@
 @tailwind utilities;
 
 :root { color-scheme: light; }
-html, body { background: theme("colors.ground"); color: theme("colors.ink"); }
+
+html, body {
+  background: theme("colors.ground");
+  color: theme("colors.ink");
+}
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  body {
+    line-height: 1.5;
+  }
+
+  h1, h2, h3 { letter-spacing: -0.015em; }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.accent");
+    outline-offset: 2px;
+    border-radius: theme("borderRadius.DEFAULT");
+  }
+
+  select, textarea, input {
+    appearance: none;
+    border-radius: theme("borderRadius.DEFAULT");
+  }
+
+  /* The old theme set headings in serif italic; the grotesk stays upright. */
+  .font-display.italic { font-style: normal; font-weight: 700; }
+}
+
+@layer components {
+  /* Status lamp: the one signature element. Colour carries status, the halo
+     says "this point is patched in". */
+  .lamp {
+    --lamp-halo: transparent;
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    box-shadow: 0 0 0 3px var(--lamp-halo);
+    flex-shrink: 0;
+  }
+  .lamp-on { background: theme("colors.success"); --lamp-halo: theme("colors.success-muted"); }
+  .lamp-warn { background: theme("colors.warning"); --lamp-halo: theme("colors.warning-muted"); }
+  .lamp-off { background: theme("colors.danger"); --lamp-halo: theme("colors.danger-muted"); }
+  .lamp-idle { background: theme("colors.subtle"); --lamp-halo: theme("colors.rule"); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lamp-on { animation: lamp-breathe 3.2s ease-in-out infinite; }
+  }
+}
+
+@keyframes lamp-breathe {
+  0%, 100% { box-shadow: 0 0 0 3px var(--lamp-halo); }
+  50% { box-shadow: 0 0 0 5px var(--lamp-halo); }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: theme("colors.rule") transparent;
+  }
+}

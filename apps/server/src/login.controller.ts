@@ -1,4 +1,5 @@
 import { Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { authMode, singleUserPrincipal } from "./auth-mode.js";
 import type { Request, Response } from "express";
 import { generators } from "openid-client";
 import { parse as parseCookie, serialize as serializeCookie } from "cookie";
@@ -10,6 +11,8 @@ import { SessionStore } from "./session.store.js";
 import { OIDC_CLIENT_CACHE, SESSION_STORE, SESSION_TTL } from "./session.module.js";
 import { RBAC_REPO } from "./rbac.module.js";
 import { AuditService, clientIp } from "./audit.module.js";
+import { OidcPolicyService } from "./oidc-policy.service.js";
+import { admit } from "./oidc-admission.js";
 import type { PrincipalUpstreamCredentialsRepository } from "@mavio/upstream-auth";
 import { UPSTREAM_CREDS_REPO } from "./upstream-auth.tokens.js";
 
@@ -25,6 +28,7 @@ export class LoginController {
     @Inject(UPSTREAM_CREDS_REPO)
     private readonly upstreamRepo: PrincipalUpstreamCredentialsRepository,
     private readonly audit: AuditService,
+    private readonly policies: OidcPolicyService,
   ) {}
 
   @Get(":providerId/login")
@@ -33,12 +37,18 @@ export class LoginController {
     @Query("return_to") returnTo: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const provider = await this.clients.getProvider(providerId);
-    if (!provider.enabled) {
-      res.status(404).json({ error: "provider not enabled" });
+    let provider: Awaited<ReturnType<OidcClientCache["getProvider"]>>;
+    let client: Awaited<ReturnType<OidcClientCache["getClient"]>>;
+    try {
+      provider = await this.clients.getProvider(providerId);
+      if (!provider.enabled) throw new Error("provider not enabled");
+      client = await this.clients.getClient(provider);
+    } catch (err) {
+      console.warn(`[oidc] login ${providerId} unavailable:`, err instanceof Error ? err.message : err);
+      res.redirect(302, consoleUrl("/login?error=provider_unavailable"));
       return;
     }
-    const client = await this.clients.getClient(provider);
+    const hd = this.policies.hdHintFor(providerId);
 
     const state = generators.state();
     const nonce = generators.nonce();
@@ -59,6 +69,7 @@ export class LoginController {
       nonce,
       code_challenge: codeChallenge,
       code_challenge_method: "S256",
+      ...(hd ? { hd } : {}),
     });
     res.redirect(302, url);
   }
@@ -69,34 +80,77 @@ export class LoginController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const provider = await this.clients.getProvider(providerId);
-    const client = await this.clients.getClient(provider);
+    const fail = (code: LoginErrorCode, detail?: unknown): void => {
+      if (detail !== undefined) {
+        console.warn(`[oidc] callback ${providerId} failed (${code}):`, detail instanceof Error ? detail.message : detail);
+      }
+      res.redirect(302, consoleUrl(`/login?error=${code}`));
+    };
+
+    let provider: Awaited<ReturnType<OidcClientCache["getProvider"]>>;
+    let client: Awaited<ReturnType<OidcClientCache["getClient"]>>;
+    try {
+      provider = await this.clients.getProvider(providerId);
+      client = await this.clients.getClient(provider);
+    } catch (err) {
+      fail("provider_unavailable", err);
+      return;
+    }
     const params = client.callbackParams(req);
 
+    // The IdP sent the user back with an error, e.g. they cancelled consent.
+    if (params.error) {
+      fail(params.error === "access_denied" ? "access_denied" : "idp_error", `${params.error} ${params.error_description ?? ""}`);
+      return;
+    }
     if (!params.state) {
-      res.status(400).json({ error: "missing state" });
+      fail("state_invalid", "missing state");
       return;
     }
     const stored = await this.sessions.consumeState(params.state);
     if (!stored || stored.providerId !== providerId) {
-      res.status(400).json({ error: "state mismatch or expired" });
+      fail("state_invalid", "state mismatch or expired");
       return;
     }
 
-    const tokenSet = await client.callback(provider.redirectUri, params, {
-      state: stored.state,
-      nonce: stored.nonce,
-      code_verifier: stored.codeVerifier,
-    });
+    let tokenSet: Awaited<ReturnType<typeof client.callback>>;
+    try {
+      tokenSet = await client.callback(provider.redirectUri, params, {
+        state: stored.state,
+        nonce: stored.nonce,
+        code_verifier: stored.codeVerifier,
+      });
+    } catch (err) {
+      fail("token_exchange_failed", err);
+      return;
+    }
 
     const claims = tokenSet.claims();
-    if (!claims.sub) {
-      res.status(400).json({ error: "id token missing sub" });
+
+    // ADR-031: decide admission before anything is created. A denied sign-in
+    // leaves no principal, role or session behind.
+    const admission = admit(
+      claims as Record<string, unknown>,
+      this.policies.policyFor(providerId),
+      this.policies.admins(),
+      this.policies.fallbackRole(),
+    );
+    if (!admission.ok) {
+      this.audit.log({
+        actorId: null,
+        actorType: null,
+        action: "auth.oidc.login",
+        resource: { providerId },
+        outcome: "denied",
+        metadata: { reason: admission.reason, email: admission.email },
+        ip: clientIp(req),
+      });
+      fail(admission.reason);
       return;
     }
 
     const principalId = `oidc:${providerId}:${claims.sub}`;
-    const email = typeof claims.email === "string" ? claims.email : undefined;
+    const email = admission.email;
     const displayName =
       (typeof claims.name === "string" && claims.name) ||
       (typeof claims.preferred_username === "string" && claims.preferred_username) ||
@@ -110,17 +164,25 @@ export class LoginController {
       displayName,
       workspaceId,
     });
-    if (created) {
-      const defaultRole = process.env.MAVIO_OIDC_DEFAULT_ROLE;
-      if (defaultRole) {
-        await this.rbac
-          .assign({
-            principalId,
-            roleName: defaultRole,
-            scope: { workspace: workspaceId },
-          })
-          .catch((err) => console.warn(`[oidc] default role assign failed: ${err}`));
-      }
+    // Re-synced on every sign-in: adding or removing an admin email in YAML
+    // takes effect on that person's next sign-in. Manual grants are untouched.
+    let roleChanged = false;
+    try {
+      roleChanged = await this.rbac.syncPolicyRole(principalId, workspaceId, admission.role);
+    } catch (err) {
+      // Fail closed: a stale admin role must not survive a failed sync.
+      console.error(`[oidc] policy role sync failed for ${principalId}: ${err instanceof Error ? err.message : String(err)}`);
+      this.audit.log({
+        actorId: principalId,
+        actorType: "user",
+        action: "auth.oidc.login",
+        resource: { providerId },
+        outcome: "error",
+        metadata: { reason: "role_sync_failed", email },
+        ip: clientIp(req),
+      });
+      fail("role_sync_failed");
+      return;
     }
 
     const sid = await this.sessions.create({
@@ -166,7 +228,7 @@ export class LoginController {
       action: "auth.login",
       resource: { providerId },
       outcome: "ok",
-      metadata: { created, email },
+      metadata: { created, email, role: admission.role ?? null, roleSource: admission.roleSource, roleChanged },
       ip: clientIp(req),
     });
 
@@ -180,7 +242,7 @@ export class LoginController {
         maxAge: this.ttlSeconds,
       }),
     );
-    res.redirect(302, stored.returnTo);
+    res.redirect(302, consoleUrl(stored.returnTo));
   }
 
   @Post("logout")
@@ -214,6 +276,10 @@ export class LoginController {
 
   @Get("me")
   async me(@Req() req: Request, @Res() res: Response): Promise<void> {
+    if (authMode() === "single") {
+      res.json({ principal: singleUserPrincipal(), displayName: "Owner", providerId: "single-user", expiresAt: null, authMode: "single" });
+      return;
+    }
     const sid = readSidCookie(req);
     if (!sid) {
       res.status(401).json({ error: "no session" });
@@ -236,7 +302,34 @@ export class LoginController {
       displayName: data.displayName,
       providerId: data.providerId,
       expiresAt: data.expiresAt,
+      authMode: "multi",
     });
+  }
+}
+
+/** Codes the console's sign-in page knows how to explain. */
+export type LoginErrorCode =
+  | "missing_subject"
+  | "email_unverified"
+  | "domain_not_allowed"
+  | "role_sync_failed"
+  | "access_denied"
+  | "idp_error"
+  | "state_invalid"
+  | "token_exchange_failed"
+  | "provider_unavailable";
+
+/**
+ * Absolute URL on the web console when `MAVIO_WEB_URL` is set (console and API
+ * on different origins), else the bare path. `path` is always a safe relative path.
+ */
+export function consoleUrl(path: string, env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.MAVIO_WEB_URL;
+  if (!base) return path;
+  try {
+    return new URL(path, new URL(base).origin).toString();
+  } catch {
+    return path;
   }
 }
 

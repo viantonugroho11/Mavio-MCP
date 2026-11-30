@@ -1,3 +1,4 @@
+import { defaultApiUrl } from "../home.js";
 import type { Command } from "commander";
 import kleur from "kleur";
 import { request } from "undici";
@@ -30,7 +31,7 @@ export function registerRbac(program: Command): void {
     .option("--type <t>", "user|service", "service")
     .option("--name <name>", "display name")
     .option("--workspace <ws>", "workspace id", "default")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: CommonOpts & Record<string, string>) => {
       const result = await callApi<{ id: string }>(`${opts.api}/api/rbac/principals`, {
@@ -49,7 +50,7 @@ export function registerRbac(program: Command): void {
   cmd
     .command("keys:issue")
     .requiredOption("--principal <id>")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: CommonOpts & { principal: string }) => {
       const result = await callApi<{ apiKey: string; principal: { id: string } }>(
@@ -69,7 +70,7 @@ export function registerRbac(program: Command): void {
     .option("--project <proj>")
     .option("--server <server>")
     .option("--tool <tool>")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(
       async (
@@ -93,7 +94,7 @@ export function registerRbac(program: Command): void {
 
   cmd
     .command("roles:list")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: CommonOpts) => {
       const rows = await callApi<Array<{ name: string; permissions: unknown[] }>>(

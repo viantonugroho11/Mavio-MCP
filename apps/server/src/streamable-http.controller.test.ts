@@ -35,54 +35,54 @@ describe("StreamableHttpController", () => {
   describe("GET /mcp", () => {
     it("returns 404 when Mcp-Session-Id absent", async () => {
       const res = mkRes();
-      await controller.stream(mkReq(), res, undefined);
+      await controller.stream(mkReq(), res, undefined, undefined);
       expect(res.status).toHaveBeenCalledWith(404);
       expect(res.end).toHaveBeenCalled();
     });
 
     it("returns 404 when session unknown", async () => {
       const res = mkRes();
-      await controller.stream(mkReq(), res, "not-a-session");
+      await controller.stream(mkReq(), res, "not-a-session", undefined);
       expect(res.status).toHaveBeenCalledWith(404);
     });
 
     it("attaches SSE stream on valid session", async () => {
-      const sid = registry.create();
+      const sid = await registry.create();
       const res = mkRes();
       const req = mkReq();
-      await controller.stream(req, res, sid);
+      await controller.stream(req, res, sid, undefined);
       expect(res.setHeader).toHaveBeenCalledWith("content-type", "text/event-stream");
       expect(res.setHeader).toHaveBeenCalledWith("cache-control", "no-cache, no-transform");
       expect(res.setHeader).toHaveBeenCalledWith("connection", "keep-alive");
     });
 
     it("detaches stream on request close", async () => {
-      const sid = registry.create();
+      const sid = await registry.create();
       const res = mkRes();
       const req = mkReq();
-      await controller.stream(req, res, sid);
-      registry.pushNotification(sid, { jsonrpc: "2.0", method: "x" } as any);
+      await controller.stream(req, res, sid, undefined);
+      await registry.pushNotification(sid, { jsonrpc: "2.0", method: "x" } as any);
       expect(res.write).toHaveBeenCalled();
       req._closeHandlers.forEach((cb) => cb());
       const writesAfter = (res.write as any).mock.calls.length;
-      registry.pushNotification(sid, { jsonrpc: "2.0", method: "y" } as any);
+      await registry.pushNotification(sid, { jsonrpc: "2.0", method: "y" } as any);
       expect((res.write as any).mock.calls.length).toBe(writesAfter);
     });
   });
 
   describe("DELETE /mcp", () => {
-    it("returns 404 when session absent", () => {
+    it("returns 404 when session absent", async () => {
       const res = mkRes();
-      controller.terminate(res, undefined);
+      await controller.terminate(res, undefined);
       expect(res.status).toHaveBeenCalledWith(404);
     });
 
-    it("returns 200 and removes session", () => {
-      const sid = registry.create();
+    it("returns 200 and removes session", async () => {
+      const sid = await registry.create();
       const res = mkRes();
-      controller.terminate(res, sid);
+      await controller.terminate(res, sid);
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(registry.has(sid)).toBe(false);
+      expect(await registry.has(sid)).toBe(false);
     });
   });
 });

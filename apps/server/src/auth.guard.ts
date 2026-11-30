@@ -27,6 +27,9 @@ export class ApiKeyGuard implements CanActivate {
       const principal = await resolvePrincipalFromRequest(req, this.rbac, {
         strict: true,
         sessions: this.sessions,
+        // ADR-030: no `space` here on purpose. Space tokens are only valid on
+        // /space/v1 and /mcp, where the router enforces the grant scope; the
+        // /api surface would otherwise run with the user's full RBAC.
       });
       if (!principal) throw new UnauthorizedException("invalid api key");
       req.principal = principal;

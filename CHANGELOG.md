@@ -4,6 +4,222 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added — One-command install (ADR-032, items 1–5)
+- `mavio up` starts Postgres, Redis, the server and the console with Docker.
+  First run creates `~/.mavio` (or `MAVIO_HOME`) with a config and generated
+  secrets in `.env` (mode 0600): Postgres password, admin API key and vault
+  keyring. Ports are published on `127.0.0.1` only. `--single-user`,
+  `--port`, `--web-port` are remembered.
+- `mavio down [--volumes]`, `status`, `logs [service] [-f]`, `open`,
+  `doctor`, `init`, `--version`. `mavio import pending|approve|reject`.
+- The CLI loads `~/.mavio/.env`, so `mavio import …` and `mavio servers …`
+  work from any folder without passing a key.
+- `@mavio/cli` is bundled into one file with tsup and ready to publish.
+- Server runs migrations on boot under a Postgres advisory lock;
+  `MAVIO_AUTO_MIGRATE=false` turns it off.
+- `GET /healthz` (liveness) and `GET /readyz` (Postgres and Redis).
+- Web console image (`deploy/docker/web.Dockerfile`, Next.js standalone)
+  and a release workflow that pushes multi-arch `mavio-server` and
+  `mavio-web` images to GHCR on every `v*` tag.
+
+### Changed
+- The console reads `MAVIO_API_URL`, `MAVIO_INTERNAL_API_URL` and
+  `MAVIO_AUTH_MODE` at run time, so one image serves any setup.
+  `NEXT_PUBLIC_*` still work for `next dev`. Middleware runs on the Node
+  runtime.
+
+### Fixed
+- Server image: wrong config variable (`MAVIO_CONFIG` instead of
+  `MAVIO_CONFIG_PATH`), failing `useradd`, and a build step that compiled
+  unrelated apps.
+- `/healthz` and `/readyz` were documented but did not exist.
+
+## [1.5.0] — 2026-11-30
+
+### Added — Mavio Space (ADR-030, items 1–4 and 7)
+Regular apps (not AI agents) can call MCP tools over REST on behalf of a
+user. Off by default; enable with `MAVIO_SPACE_ENABLED=true`.
+- **Apps, grants and tokens.** Tables `space_apps`, `space_app_secrets`,
+  `space_grants`, `space_tokens`, `space_auth_codes`,
+  `space_refresh_tokens`. Opaque tokens: `mst_` access, `mss_` client
+  secret (at most 2 active, rotatable), `msc_` code, `msr_` refresh.
+- **Effective access** = the user's RBAC ∧ the scopes the user granted ∧ an
+  effect ceiling ∧ app active. Granting `effect:destructive` needs admin
+  approval. Grant scope is checked before RBAC; the effect ceiling after
+  the tool's effect is resolved.
+- **OAuth 2.1 server.** `GET/POST /space/oauth/authorize` (consent needs a
+  browser session), `POST /space/oauth/token` (authorization code with
+  mandatory PKCE S256, rotating refresh tokens, client credentials for
+  confidential apps), `POST /space/oauth/revoke` (RFC 7009). Reusing a code
+  or refresh token revokes the grant's tokens. TTLs via
+  `MAVIO_SPACE_ACCESS_TTL`, `MAVIO_SPACE_REFRESH_TTL`, `MAVIO_SPACE_CODE_TTL`.
+- **REST gateway** `/space/v1`: `GET /tools`, `GET /tools/{server}.{tool}`,
+  `POST /tools/{server}.{tool}:invoke`. Runs through the normal router, so
+  RBAC, rate limits, audit and traces apply. Optional `Idempotency-Key`
+  stored in Redis for 24 h per app and user. Accepts only `mst_` tokens.
+- **Admin API** `/api/space` (apps, secrets, activate/suspend, allow
+  destructive, revoke grants) and `/api/space/me/grants` for users. New
+  RBAC actions `space:app.create`, `space:app.approve`.
+- **Console:** consent page, apps list, app detail, *My apps*.
+
+### Added — Sign-in
+- **Single-user mode** (`MAVIO_AUTH_MODE=single` on the server,
+  `NEXT_PUBLIC_MAVIO_AUTH_MODE=single` on the web). Requests without
+  credentials act as the owner; credentials that are sent are still
+  checked. The server binds to `127.0.0.1` unless `MAVIO_HTTP_HOST` is set,
+  and CORS/CSRF accept only trusted console origins
+  (`MAVIO_TRUSTED_ORIGINS`, `MAVIO_WEB_URL`). The console skips sign-in.
+- **Domain-restricted OIDC sign-in (ADR-031, items 1–3, 5–6).**
+  - New `auth.oidc` config block: per-provider `policy`
+    (`allowedDomains`, `requireHostedDomain`, `requireVerifiedEmail`,
+    `defaultRole`, `hdHint`) and an `admins` email → role list. Providers
+    declared in YAML are seeded at startup and cannot be edited or deleted
+    through the API (409).
+  - Admission is checked before any principal, role or session is created.
+    `requireHostedDomain` trusts only Google's `hd` claim, so personal
+    gmail.com accounts are rejected. Admin emails must pass the domain check
+    and be verified.
+  - The policy's role is re-synced on every sign-in. New column
+    `role_assignments.source` (`manual` | `oidc-policy`) keeps roles granted
+    by hand. A failed sync refuses the sign-in.
+  - Denied sign-ins are audited as `auth.oidc.login` with `outcome: denied`.
+  - `hd` hint sent to Google when `hdHint` is set.
+- **Continue with Google** button for providers whose issuer is
+  `accounts.google.com`. Commented example in `mavio.config.example.yaml`
+  and `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `.env.example`.
+
+### Changed
+- **Console redesign:** new palette and type, left-rail navigation,
+  dashboard with route strip and status lamps, split sign-in page without
+  navigation.
+- OIDC sign-in failures redirect to `/login?error=<code>` on the console
+  instead of returning JSON; the page shows a plain message. Successful
+  sign-in returns to the console origin (`MAVIO_WEB_URL`).
+- `MAVIO_OIDC_DEFAULT_ROLE` is deprecated in favor of
+  `auth.oidc.providers[].policy.defaultRole`; it stays as a fallback.
+- README rewritten.
+
+### Fixed
+- Server crashed on startup: import cycle between the inspector module and
+  controller (`INSPECTOR_SERVICE` read before initialization).
+- Server failed to start: `McpSessionStore` could not be injected; now
+  provided through a factory.
+- The servers page always returned 401 for signed-in users; it now forwards
+  the session cookie.
+
+### Security
+- `ApiKeyGuard` accepted Space `mst_` tokens on `/api/*`; it now rejects
+  them.
+- Any Google account could sign in, and `MAVIO_OIDC_DEFAULT_ROLE` was granted
+  before any check. Admission now runs first (see above).
+
+### Migration
+- Run `pnpm --filter @mavio/registry migrate`. It adds the Space tables and
+  `role_assignments.source` (existing rows become `manual`).
+- No config change is required. Without `auth.oidc`, OIDC providers behave
+  as before.
+
+## [1.4.0] — 2026-11-16
+
+### Added — Streamable HTTP sessions (ADR-024, ADR-025, ADR-027)
+- **Resumable streams (ADR-024).** Every SSE event carries a stable
+  `id: <streamId>:<seq>`. A client reconnecting `GET /mcp` with
+  `Last-Event-ID` gets the events it missed. `MemoryEventStore` ring buffer
+  (1000 events, 10 min TTL, 256 KiB per event); trimmed history replays with
+  a `mavio/replay_gap` warning, oversized events with `mavio/oversized_event`.
+  New counters `mavio_stream_replay_total`, `mavio_stream_replay_gap_total`.
+- **Session as operational unit (ADR-025).** Each Streamable HTTP session
+  keeps call/error counts, bytes in/out, `clientInfo` from `initialize` and
+  labels. Optional limits `maxCalls`, `maxCallsPerMinute`, `maxDuration` and a
+  loop guard (same tool + same arguments N times in a window), all off by
+  default, return JSON-RPC `-32029` (`mavio/session_limit`). `sessionId` is
+  recorded on audit events and traces. Admin API: `GET /admin/sessions`,
+  `GET /admin/sessions/:id`, `DELETE /admin/sessions/:id` (force-terminates
+  the SSE stream).
+- **Sessions across replicas (ADR-027, partial).** Session metadata lives in
+  Redis (`mavio:sess:streamable:{id}`, 25 h TTL), so any replica can serve
+  any session without sticky load balancing. Push notifications for a
+  session whose stream is on another replica are delivered over Redis
+  pub/sub (`mavio:push:{sessionId}`). SSE streams stay node-local.
+
+### Added — Tool discovery and safety (ADR-029, items 1–4 of 8)
+- **Result size cap.** Tool results are cut at `router.maxResultChars`
+  (default 60,000) with a notice telling the agent to narrow the request.
+  The cut is deliberately mid-structure so a partial JSON result never
+  parses as complete. Counter `mavio_result_truncated_total{server}`; audit
+  records `resultChars` and `truncated`.
+- **Side-effect labels.** Every tool resolves to `read`, `write` or
+  `destructive` and `tools/list` publishes matching MCP annotations
+  (`readOnlyHint`, `destructiveHint`). Precedence: server
+  `metadata.toolEffects` override, upstream MCP annotations, importer
+  metadata (HTTP GET/HEAD/OPTIONS, SQL, GraphQL query are `read`), then
+  `destructive`. Audit records `effect` on every `tool.invoke`. `import-mcp`
+  now keeps upstream annotations.
+- **Tool search.** Ranked, typo-tolerant search over the capability cache:
+  words in any order, stemming, synonyms (ticket→issue, open→create),
+  `pull request`→`pr`, prefix matches, name weighted over server over
+  description. No new dependency.
+- **Discovery meta-tools** via `tools/call`: `mavio_list_servers`
+  (health, per-principal `connected`), `mavio_search_tools`,
+  `mavio_get_tool_schema`. Results are filtered by RBAC and approval status;
+  a forbidden tool reports the same `TOOL_NOT_FOUND` as a missing one. Not
+  yet listed in `tools/list` (ADR-029 item 7).
+- ADR-029 Meta-tool surface (Proposed).
+
+### Added — Inspector, traces, local auth, UI
+- **Trace Inspector (ADR-020).** `invocation_traces` table; traces captured
+  on every error and, opt-in via `metadata.trace.enabled`, on success.
+  Bodies capped at 64 KiB and redacted. `GET /api/traces`,
+  `GET /api/traces/:id`, `POST /api/traces/:id/replay` (replays through the
+  normal router and RBAC path). Web: per-server trace timeline and 4-hop
+  trace detail.
+- **`@mavio/inspector`.** `GET /api/inspector/:id` describes a server
+  (transport, `serverInfo`, snapshot version, resources, prompts); the server
+  detail page uses it.
+- **OIDC ingress JWT verification.** The stub is replaced with `jose`
+  `jwtVerify` plus issuer discovery, with a per-issuer JWKS cache (1 h).
+- **Local username/password login** for deployments without OIDC.
+  `local_users` table (scrypt hashes), `POST /auth/local/login`, admin user
+  CRUD under `/api/auth/local/users`. The login page shows the local form
+  when at least one local user exists.
+- **Web UI redesign.** Card-based server list with status badges, sticky
+  nav, panel layout for the playground, centered login.
+
+### Changed
+- Tool results longer than 60,000 characters are now truncated. Raise
+  `router.maxResultChars` if a client depends on full large payloads.
+- Tools with no annotation and no read signal are advertised with
+  `destructiveHint: true`. Clients that confirm destructive calls will now
+  prompt for them. Set `metadata.toolEffects` on the server to relabel.
+- `StreamableHttpSessionRegistry.has()` and `create()` are async (internal API).
+
+### Fixed
+- `@mavio/registry` failed to typecheck under `noUncheckedIndexedAccess`,
+  which also broke the server build's `LocalUserRepository` import. Stored
+  password hashes are now parsed with explicit guards.
+
+### Security
+- Dependency advisories patched: `vitest` 3.2.6 (UI server file read/exec),
+  `kysely` 0.28.17 (SQL / JSON-path injection), `next` 15.5.24 (image
+  optimizer RCE), `undici` 6.28.1, plus overrides for `@xmldom/xmldom`,
+  `fast-uri`, `multer`, `postcss`, `vite`. Deferred: `@opentelemetry/sdk-node`
+  (major API change) and `sharp` 0.35 (pinned by `next`).
+
+### Upgrade notes
+- Run migrations (`pnpm --filter @mavio/registry migrate`): new tables
+  `invocation_traces` and `local_users`. Both use `CREATE TABLE IF NOT EXISTS`.
+- One more Redis connection per node (`REDIS_PUSH_SUB`, pattern subscription).
+- Re-import MCP servers to pick up upstream tool annotations.
+
+### Known issues
+- ADR-027: a push notification published while no replica holds the
+  session's stream is lost; replay across replicas needs a shared
+  `EventStore`. Lease-based reaping and `ownerNode` pinning are not done.
+- `mavio_stream_replay_total` and `mavio_stream_replay_gap_total` use a
+  `session` label, which conflicts with the ADR-025 cardinality rule.
+- `POST /auth/local/login` answers faster for unknown usernames than for
+  wrong passwords, which allows username enumeration by timing.
+
 ## [1.3.1] — 2026-10-04
 
 ### Docs — Streamable HTTP follow-up roadmap (all Proposed)
@@ -388,3 +604,12 @@ First runnable scaffold. Not production-ready. API surface may break before `0.1
 
 ## [0.0.0] — 2026-08-03
 - Initial repo.
+
+[Unreleased]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.3.1...v1.4.0
+[1.3.1]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/viantonugroho11/Mavio-MCP/releases/tag/v1.0.0

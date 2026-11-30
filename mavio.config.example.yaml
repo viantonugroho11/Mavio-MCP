@@ -14,6 +14,25 @@ auth:
   providers:
     - type: apiKey
       id: default
+  # Sign in with Google (ADR-031). Uncomment, then set GOOGLE_CLIENT_ID and
+  # GOOGLE_CLIENT_SECRET. In Google Cloud Console, add the redirectUri below as
+  # an authorized redirect URI for the OAuth client.
+  # oidc:
+  #   providers:
+  #     - id: google
+  #       displayName: Google
+  #       issuer: https://accounts.google.com
+  #       clientId: ${GOOGLE_CLIENT_ID}
+  #       clientSecretRef: env:GOOGLE_CLIENT_SECRET
+  #       redirectUri: http://localhost:4000/auth/google/callback
+  #       policy:
+  #         allowedDomains: [acme.com]   # only these Workspace domains
+  #         requireHostedDomain: true    # reject personal gmail.com accounts
+  #         defaultRole: viewer
+  #         hdHint: acme.com
+  #   admins:                            # YAML only
+  #     - email: you@acme.com
+  #       role: owner
 
 workspaces:
   - id: default

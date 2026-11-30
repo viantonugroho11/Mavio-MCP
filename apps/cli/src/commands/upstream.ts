@@ -1,3 +1,4 @@
+import { defaultApiUrl } from "../home.js";
 import type { Command } from "commander";
 import kleur from "kleur";
 import { request } from "undici";
@@ -45,7 +46,7 @@ export function registerUpstream(program: Command): void {
     .command("list")
     .description("List stored upstream tokens for a principal (metadata only)")
     .requiredOption("--principal <id>", "principal id")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: CommonOpts & { principal: string }) => {
       const rows = await callApi<UpstreamTokenView[]>(
@@ -71,7 +72,7 @@ export function registerUpstream(program: Command): void {
     .description("Revoke a stored upstream token (calls provider.revoke, then deletes locally)")
     .requiredOption("--principal <id>", "principal id")
     .requiredOption("--provider <pid>", "provider id")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: CommonOpts & { principal: string; provider: string }) => {
       const out = await callApi<{ revoked: boolean }>(
@@ -88,7 +89,7 @@ export function registerUpstream(program: Command): void {
     )
     .requiredOption("--principal <id>", "principal id")
     .requiredOption("--provider <pid>", "provider id")
-    .option("--api <url>", "admin API base URL", "http://localhost:4000")
+    .option("--api <url>", "admin API base URL", defaultApiUrl())
     .option("--key <key>", "admin API key")
     .action(async (opts: CommonOpts & { principal: string; provider: string }) => {
       const out = await callApi<{ consentUrl: string | null }>(
