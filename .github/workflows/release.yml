@@ -80,7 +80,7 @@ jobs:
         include:
           - runner: ubuntu-latest
             os: linux
-          - runner: macos-14
+          - runner: macos-latest
             os: darwin
     runs-on: ${{ matrix.runner }}
     steps:
