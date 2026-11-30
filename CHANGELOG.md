@@ -4,6 +4,22 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-11-30
+
+### Added — Install without the repo (ADR-032, item 8)
+- **npm:** `npm i -g mavio-mcp` installs the `mavio` command (the `@mavio`
+  npm scope is not ours, so the package is `mavio-mcp`). Published with
+  provenance when the `NPM_TOKEN` secret is set.
+- **Binaries:** standalone `mavio` for macOS and Linux (x64, arm64), built
+  with Node single executable applications and attached to each release
+  with `SHA256SUMS`.
+- **`install.sh`:** `curl -fsSL …/install.sh | sh` downloads the binary for
+  this OS and CPU, verifies its checksum, installs to `~/.mavio/bin` and
+  prints the `PATH` line. `MAVIO_VERSION`, `MAVIO_INSTALL_DIR`,
+  `MAVIO_DOWNLOAD_BASE` options.
+- The release workflow now also builds the binaries, creates the GitHub
+  Release from this changelog and publishes to npm.
+
 ### Added — One-command install (ADR-032, items 1–5)
 - `mavio up` starts Postgres, Redis, the server and the console with Docker.
   First run creates `~/.mavio` (or `MAVIO_HOME`) with a config and generated
@@ -605,7 +621,8 @@ First runnable scaffold. Not production-ready. API surface may break before `0.1
 ## [0.0.0] — 2026-08-03
 - Initial repo.
 
-[Unreleased]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/viantonugroho11/Mavio-MCP/compare/v1.3.0...v1.3.1
