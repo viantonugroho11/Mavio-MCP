@@ -38,6 +38,7 @@ Every non-trivial architectural decision lives here as an immutable, numbered re
 | [ADR-030](ADR-030-mavio-space.md) | Mavio Space — registered apps call MCP tools on behalf of users | Proposed |
 | [ADR-031](ADR-031-domain-restricted-oidc.md) | Domain-restricted OIDC sign-in (Google Workspace and others) | Proposed |
 | [ADR-032](ADR-032-one-command-install.md) | One-command install and the `mavio` CLI | Proposed |
+| [ADR-033](ADR-033-builtin-tools.md) | Built-in tools (`mavio-builtin`): fetch, files, browser, deploy | Proposed |
 
 ## Template
 New ADRs must follow [`ADR-000-template.md`](ADR-000-template.md).
