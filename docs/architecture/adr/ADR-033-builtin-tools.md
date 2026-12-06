@@ -65,7 +65,7 @@ and returns `TOOL_NOT_FOUND`.
 | `file_write` | write | Create or replace a file | Same `root` checks; no delete; size cap |
 | `browser` | read | Open a page headless, return readable text and optional screenshot | Separate image `mavio-browser` (Playwright + Chromium) reached over MCP; same `allowHosts` and SSRF checks; no downloads, no form submit; timeout |
 | `deploy_file` | destructive | Publish one file to the configured target and return its URL | Needs admin approval per call (ADR-021 flow); target fixed in YAML, not chosen by the caller; caller picks only a relative path under it |
-| `mavio_time` | read | Current time and timezone conversion | none needed |
+| `time` | read | Current time and timezone conversion | none needed |
 
 ### Where files live
 | Place | Path | Used by |
@@ -130,7 +130,7 @@ Later candidates, not in this ADR: `sql_query` on a configured read-only DSN,
 
 ### Defaults for single-user mode
 `mavio up --single-user` turns on `file_read` and `file_write` rooted at
-`~/.mavio/files`, and `mavio_time`. `http_fetch` stays off until hosts are
+`~/.mavio/files`, and `time`. `http_fetch` stays off until hosts are
 listed, since an empty allow-list is never treated as "all hosts". Everything
 else stays off.
 
@@ -169,9 +169,9 @@ too much risk for the value.
   container.
 
 ## Action Items
-1. [ ] `packages/builtin` with guards and tests (SSRF, path escape, symlink, size caps).
-2. [ ] Config schema `builtin.*` and `BuiltinServerProvider`; `mavio-builtin` in router and console.
-3. [ ] `http_fetch`, `file_read`, `file_write`, `mavio_time`.
+1. [x] `packages/builtin` with guards and tests (SSRF, path escape, symlink, size caps).
+2. [x] Config schema `builtin.*` and `BuiltinServerProvider`; `mavio-builtin` in router and console.
+3. [x] `http_fetch`, `file_read`, `file_write`, `time`.
 4. [ ] `deploy_file` with per-call approval; `local` target, `locked`/`open` visibility, `GET /files/*` with signed links, sites origin on its own port with sandbox CSP; `s3` target.
 5. [ ] CLI: create `~/.mavio/files`, mount it at `/data/mavio-files` in the compose file.
 6. [ ] Browser sidecar image and `mavio up --with-browser`.

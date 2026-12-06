@@ -2,7 +2,7 @@ export type ServerId = string;
 export type WorkspaceId = string;
 export type ProjectId = string;
 
-export type TransportKind = "stdio" | "http" | "sse" | "ws" | "sql" | "graphql";
+export type TransportKind = "stdio" | "http" | "sse" | "ws" | "sql" | "graphql" | "builtin";
 
 export interface StdioTransportDescriptor {
   type: "stdio";
@@ -56,6 +56,11 @@ export interface StreamableHttpTransportDescriptor {
   auth?: { type: "bearer"; secretRef: string } | { type: "none" };
 }
 
+/** ADR-033: tools served inside the Mavio process. */
+export interface BuiltinTransportDescriptor {
+  type: "builtin";
+}
+
 export type TransportDescriptor =
   | StdioTransportDescriptor
   | HttpTransportDescriptor
@@ -63,7 +68,8 @@ export type TransportDescriptor =
   | WsTransportDescriptor
   | SqlTransportDescriptor
   | GraphqlTransportDescriptor
-  | StreamableHttpTransportDescriptor;
+  | StreamableHttpTransportDescriptor
+  | BuiltinTransportDescriptor;
 
 /** MCP tool annotations (spec 2025-03-26). All fields are hints, not guarantees. */
 export interface ToolAnnotations {
@@ -94,7 +100,7 @@ export interface ServerDescriptor {
   projectId: ProjectId;
   name: string;
   transport: TransportDescriptor;
-  sourceType: "openapi" | "sql" | "graphql" | "mcp" | "native";
+  sourceType: "openapi" | "sql" | "graphql" | "mcp" | "native" | "builtin";
   tags?: string[];
   version?: string;
   metadata?: Record<string, unknown>;

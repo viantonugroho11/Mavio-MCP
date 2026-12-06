@@ -15,6 +15,7 @@ import { SseController } from "./sse.controller.js";
 import { HealthModule, HealthProber } from "./health.module.js";
 import { RouterController } from "./router.controller.js";
 import { RouterService } from "./router.service.js";
+import { BuiltinRegistration } from "./builtin.registration.js";
 import { ServersController } from "./servers.controller.js";
 import { ImportsController } from "./imports.controller.js";
 import { RbacController } from "./principals.controller.js";
@@ -116,6 +117,7 @@ class AppBootstrapService implements OnModuleInit {
   ],
   providers: [
     RouterService,
+    BuiltinRegistration,
     ApiKeyGuard,
     RbacGuard,
     RateLimitInterceptor,
