@@ -29,7 +29,7 @@ function RouteStrip({ total, healthy }: { total: number; healthy: number }): JSX
     <figure aria-label="How calls flow through Mavio" className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem]">
       <span className="text-muted">Your agents</span>
       <Cable />
-      <span className="rounded border border-rule bg-panel px-2.5 py-1 font-mono text-[0.8125rem] text-ink">{endpoint}</span>
+      <span className="rounded bg-ground px-2.5 py-1 font-mono text-[0.8125rem] text-ink">{endpoint}</span>
       <Cable />
       <span className="text-ink">
         <span className="font-semibold">{total}</span> {total === 1 ? "server" : "servers"}
@@ -103,37 +103,66 @@ export default async function ServersPage(): Promise<JSX.Element> {
       )}
 
       {servers.length > 0 && (
-        <ul className="mt-8 border-t border-rule">
-          {servers.map((s) => {
-            const st = STATUS[s.status ?? "unknown"] ?? STATUS.unknown!;
-            const pending = s.approvalStatus && s.approvalStatus !== "approved";
-            return (
-              <li key={s.id} className="border-b border-rule">
-                <Link
-                  href={`/servers/${encodeURIComponent(s.id)}`}
-                  className="group grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 px-1 py-4 hover:bg-panel transition-colors"
-                >
-                  <span className={`lamp ${st.lamp}`} role="img" aria-label={st.label} />
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-baseline gap-x-3">
-                      <span className="font-mono text-[0.9375rem] font-medium text-ink group-hover:text-accent">{s.id}</span>
-                      {s.name && s.name !== s.id && <span className="text-muted truncate">{s.name}</span>}
-                    </span>
-                    <span className="block text-sm text-muted">
-                      {sourceLabel(s)} over {s.transport.type}
-                      {pending && (
-                        <span className="ml-2 text-warning font-medium">
-                          {s.approvalStatus === "rejected" ? "Rejected" : "Waiting for approval"}
+        <>
+          <dl className="mt-8 grid grid-cols-2 sm:grid-cols-4 border border-rule rounded divide-x divide-rule">
+            {[
+              ["Servers", servers.length],
+              ["Healthy", healthy],
+              ["Need attention", servers.filter((s) => s.status === "degraded" || s.status === "down").length],
+              ["Waiting for approval", servers.filter((s) => s.approvalStatus && s.approvalStatus !== "approved").length],
+            ].map(([label, n]) => (
+              <div key={label as string} className="px-4 py-3">
+                <dt className="text-sm text-muted">{label}</dt>
+                <dd className="mt-0.5 text-2xl font-semibold text-ink tabular-nums">{n}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-8 overflow-x-auto border border-rule rounded">
+            <table className="w-full text-left text-[0.9375rem]">
+              <thead className="bg-ground text-sm text-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-2.5 font-medium">Server</th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">Source</th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">Transport</th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule">
+                {servers.map((s) => {
+                  const st = STATUS[s.status ?? "unknown"] ?? STATUS.unknown!;
+                  const pending = s.approvalStatus && s.approvalStatus !== "approved";
+                  return (
+                    <tr key={s.id} className="hover:bg-panel-hover">
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/servers/${encodeURIComponent(s.id)}`}
+                          className="font-mono text-[0.875rem] font-medium text-ink hover:text-accent"
+                        >
+                          {s.id}
+                        </Link>
+                        {s.name && s.name !== s.id && <span className="block text-sm text-muted truncate">{s.name}</span>}
+                      </td>
+                      <td className="px-4 py-3 text-muted">{sourceLabel(s)}</td>
+                      <td className="px-4 py-3 text-muted">{s.transport.type}</td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-2 text-ink">
+                          <span className={`lamp ${st.lamp}`} aria-hidden="true" />
+                          {st.label}
                         </span>
-                      )}
-                    </span>
-                  </span>
-                  <span className="text-sm text-muted text-right">{st.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                        {pending && (
+                          <span className="block text-sm text-warning font-medium">
+                            {s.approvalStatus === "rejected" ? "Rejected" : "Waiting for approval"}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );

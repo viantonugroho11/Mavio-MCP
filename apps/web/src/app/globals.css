@@ -5,7 +5,7 @@
 :root { color-scheme: light; }
 
 html, body {
-  background: theme("colors.ground");
+  background: theme("colors.panel");
   color: theme("colors.ink");
 }
 
@@ -34,15 +34,13 @@ html, body {
 }
 
 @layer components {
-  /* Status lamp: the one signature element. Colour carries status, the halo
-     says "this point is patched in". */
+  /* Status dot: flat; colour alone carries status. */
   .lamp {
     --lamp-halo: transparent;
     display: inline-block;
-    width: 0.625rem;
-    height: 0.625rem;
+    width: 0.5rem;
+    height: 0.5rem;
     border-radius: 9999px;
-    box-shadow: 0 0 0 3px var(--lamp-halo);
     flex-shrink: 0;
   }
   .lamp-on { background: theme("colors.success"); --lamp-halo: theme("colors.success-muted"); }
@@ -50,15 +48,8 @@ html, body {
   .lamp-off { background: theme("colors.danger"); --lamp-halo: theme("colors.danger-muted"); }
   .lamp-idle { background: theme("colors.subtle"); --lamp-halo: theme("colors.rule"); }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .lamp-on { animation: lamp-breathe 3.2s ease-in-out infinite; }
-  }
 }
 
-@keyframes lamp-breathe {
-  0%, 100% { box-shadow: 0 0 0 3px var(--lamp-halo); }
-  50% { box-shadow: 0 0 0 5px var(--lamp-halo); }
-}
 
 @layer utilities {
   .scrollbar-thin {
