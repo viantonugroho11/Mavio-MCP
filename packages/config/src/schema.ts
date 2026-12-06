@@ -154,6 +154,35 @@ const OidcConfig = z
     });
   });
 
+const BuiltinFiles = z.object({
+  enabled: z.boolean().default(false),
+  root: z.string().min(1).default("/data/mavio-files"),
+  maxBytes: z.number().int().positive().default(1_048_576),
+});
+
+/** ADR-033: tools served by the in-process `mavio-builtin` server. Every tool is off until enabled. */
+const BuiltinConfig = z.object({
+  enabled: z.boolean().default(false),
+  tools: z
+    .object({
+      http_fetch: z
+        .object({
+          enabled: z.boolean().default(false),
+          allowHosts: z.array(z.string().min(1)).default([]),
+          maxBytes: z.number().int().positive().default(1_048_576),
+          timeoutMs: z.number().int().positive().default(10_000),
+        })
+        .refine((t) => !t.enabled || t.allowHosts.length > 0, {
+          message: "http_fetch needs at least one entry in allowHosts",
+        })
+        .optional(),
+      file_read: BuiltinFiles.optional(),
+      file_write: BuiltinFiles.optional(),
+      time: z.object({ enabled: z.boolean().default(false) }).optional(),
+    })
+    .default({}),
+});
+
 export const MavioConfigSchema = z.object({
   version: z.literal(1),
   mavio: z.object({
@@ -194,6 +223,7 @@ export const MavioConfigSchema = z.object({
         .optional(),
     })
     .default({ endpoint: "/mcp" }),
+  builtin: BuiltinConfig.default({}),
 });
 
 export type MavioConfig = z.infer<typeof MavioConfigSchema>;
@@ -201,4 +231,5 @@ export type ServerConfigEntry = z.infer<typeof ServerConfig>;
 export type OidcConfigEntry = z.infer<typeof OidcConfig>;
 export type OidcProviderConfigEntry = z.infer<typeof OidcProviderConfig>;
 export type OidcPolicyEntry = z.infer<typeof OidcPolicy>;
+export type BuiltinConfigEntry = z.infer<typeof BuiltinConfig>;
 export type OidcAdminEntry = z.infer<typeof OidcAdmin>;

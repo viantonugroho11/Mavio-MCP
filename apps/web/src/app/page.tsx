@@ -16,6 +16,7 @@ const SOURCE_LABEL: Record<string, string> = {
   sql: "SQL database",
   graphql: "GraphQL",
   mcp: "MCP server",
+  builtin: "Built in",
 };
 
 function sourceLabel(s: ServerRow): string {

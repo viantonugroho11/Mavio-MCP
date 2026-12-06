@@ -22,6 +22,7 @@ import {
   withSpan,
 } from "@mavio/observability";
 import { request } from "undici";
+import { callBuiltinTool, type BuiltinToolsConfig } from "@mavio/builtin";
 import { REGISTRY, TRANSPORT_MANAGER } from "./registry.module.js";
 import { TRACE_REPO } from "./trace.module.js";
 import {
@@ -61,6 +62,7 @@ export class RouterService implements OnModuleInit {
   private readonly breaker: CircuitBreaker;
   private readonly limiter: RateLimiter;
   private readonly maxResultChars: number;
+  private readonly builtinTools: BuiltinToolsConfig;
   private searchIndex: { builtAt: number; index: Promise<ToolSearchIndex> } | null = null;
 
   constructor(
@@ -83,6 +85,7 @@ export class RouterService implements OnModuleInit {
     this.breaker = new CircuitBreaker(config.router.circuitBreaker ?? {});
     this.limiter = new RateLimiter(redis);
     this.maxResultChars = config.router.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
+    this.builtinTools = config.builtin.enabled ? config.builtin.tools : {};
   }
 
   onModuleInit(): void {
@@ -550,6 +553,9 @@ export class RouterService implements OnModuleInit {
         }
       | undefined;
 
+    if (descriptor.transport.type === "builtin") {
+      return callBuiltinTool(this.builtinTools, toolName, args);
+    }
     if (descriptor.transport.type === "http" && httpMeta) {
       return this.dispatchOpenApi(descriptor.transport.baseUrl, httpMeta, args);
     }

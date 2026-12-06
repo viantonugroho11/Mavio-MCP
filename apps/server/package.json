@@ -15,6 +15,7 @@
   "dependencies": {
     "@mavio/cache": "workspace:*",
     "@mavio/inspector": "workspace:*",
+    "@mavio/builtin": "workspace:*",
     "@mavio/config": "workspace:*",
     "@mavio/core": "workspace:*",
     "@mavio/import-graphql": "workspace:*",

@@ -47,6 +47,7 @@ export class HealthProber implements OnModuleInit, OnModuleDestroy {
   private async check(server: ServerDescriptor): Promise<ServerStatus> {
     try {
       const t = server.transport;
+      if (t.type === "builtin") return "healthy";
       if (t.type === "http") {
         const res = await request(t.baseUrl, {
           method: "HEAD",
