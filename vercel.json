@@ -1,9 +1,5 @@
 {
   "buildCommand": "pnpm --filter @mavio/web build",
   "outputDirectory": "apps/web/.next",
-  "installCommand": "pnpm install",
-  "framework": "nextjs",
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/$1" }
-  ]
+  "installCommand": "pnpm install"
 }
