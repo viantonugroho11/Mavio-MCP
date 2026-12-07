@@ -1,86 +1,133 @@
 "use client";
-import { useEffect, useState } from "react";
+
+import { useState } from "react";
 import { approveImport, listPendingImports, rejectImport, type ServerRow } from "@/lib/api";
+import { describeError, useAsync } from "@/lib/use-async";
+import { sourceLabel, transportTarget } from "@/lib/format";
+import { Button, ButtonLink, Dialog, Empty, ErrorNote, Field, Loading, Notice, PageHeader, Table, Td, Th } from "@/components/ui";
 
 export default function PendingImportsPage(): JSX.Element {
-  const [rows, setRows] = useState<ServerRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error, loading, reload } = useAsync(() => listPendingImports(), []);
   const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<ServerRow | null>(null);
+  const [reason, setReason] = useState("");
 
-  const refresh = async (): Promise<void> => {
-    try {
-      setRows(await listPendingImports());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
+  const act = async (id: string, fn: () => Promise<void>, msg: string): Promise<void> => {
     setBusy(id);
-    setError(null);
+    setActionError(null);
+    setDone(null);
     try {
       await fn();
-      await refresh();
+      setDone(msg);
+      await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setActionError(describeError(e));
     } finally {
       setBusy(null);
     }
   };
 
+  const rows = data ?? [];
+
   return (
-    <section>
-      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mb-6">Pending Imports</h1>
-      <p className="text-sm text-muted mb-4 font-mono">Admin review — approve or reject each submitted MCP source.</p>
-      {error && <p className="mb-4 text-sm text-rose-700 font-mono">{error}</p>}
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted font-mono">No pending imports.</p>
-      ) : (
-        <table className="w-full text-sm font-mono border border-rule">
+    <div>
+      <PageHeader
+        title="Pending approval"
+        description="Imported sources stay unreachable for agents until an admin approves them."
+        actions={<ButtonLink href="/imports">Add source</ButtonLink>}
+      />
+      <div className="mb-4 space-y-3 empty:hidden">
+        {done && <Notice>{done}</Notice>}
+        {actionError && <ErrorNote>{actionError}</ErrorNote>}
+      </div>
+      {error && <ErrorNote onRetry={() => void reload()}>{error}</ErrorNote>}
+      {loading && !data && <Loading label="Loading queue" />}
+      {data && rows.length === 0 && <Empty title="Nothing waiting">New imports show up here for review.</Empty>}
+
+      {rows.length > 0 && (
+        <Table>
           <thead>
-            <tr className="border-b border-rule text-left text-sm font-semibold text-ink">
-              <th className="px-3 py-2">ID</th>
-              <th className="px-3 py-2">Name</th>
-              <th className="px-3 py-2">Type</th>
-              <th className="px-3 py-2">Submitted by</th>
-              <th className="px-3 py-2">Actions</th>
+            <tr>
+              <Th>Server</Th>
+              <Th>Source</Th>
+              <Th className="hidden md:table-cell">Connection</Th>
+              <Th>Submitted by</Th>
+              <Th className="text-right">Decision</Th>
             </tr>
           </thead>
           <tbody>
             {rows.map((s) => (
-              <tr key={s.id} className="border-b border-rule">
-                <td className="px-3 py-2">{s.id}</td>
-                <td className="px-3 py-2">{s.name}</td>
-                <td className="px-3 py-2">{s.sourceType}</td>
-                <td className="px-3 py-2">{(s as ServerRow & { submittedBy?: string }).submittedBy ?? "—"}</td>
-                <td className="px-3 py-2 flex gap-2">
-                  <button
-                    disabled={busy === s.id}
-                    onClick={() => void act(s.id, () => approveImport(s.id))}
-                    className="bg-accent text-white px-3 py-1 text-xs disabled:opacity-40"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    disabled={busy === s.id}
-                    onClick={() => {
-                      const reason = window.prompt("Rejection reason?") ?? "";
-                      void act(s.id, () => rejectImport(s.id, reason));
-                    }}
-                    className="border border-rule px-3 py-1 text-xs disabled:opacity-40"
-                  >
-                    Reject
-                  </button>
-                </td>
+              <tr key={s.id}>
+                <Td>
+                  <span className="font-mono text-[0.8125rem] text-ink">{s.id}</span>
+                  {s.name && s.name !== s.id && <span className="block text-xs text-muted">{s.name}</span>}
+                </Td>
+                <Td className="text-muted">{sourceLabel(s.sourceType)}</Td>
+                <Td className="hidden max-w-[18rem] truncate font-mono text-xs text-muted md:table-cell">{transportTarget(s)}</Td>
+                <Td className="font-mono text-xs text-muted">{s.submittedBy ?? "unknown"}</Td>
+                <Td className="whitespace-nowrap text-right">
+                  <span className="inline-flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={busy === s.id}
+                      onClick={() => {
+                        setReason("");
+                        setRejecting(s);
+                      }}
+                    >
+                      Reject
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={busy === s.id}
+                      onClick={() => void act(s.id, () => approveImport(s.id), `Approved ${s.id}. Its tools are now callable.`)}
+                    >
+                      Approve
+                    </Button>
+                  </span>
+                </Td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
-    </section>
+
+      <Dialog
+        open={rejecting !== null}
+        onClose={() => setRejecting(null)}
+        title={`Reject ${rejecting?.id ?? ""}`}
+        footer={
+          <>
+            <Button onClick={() => setRejecting(null)}>Cancel</Button>
+            <Button
+              variant="danger"
+              disabled={!reason.trim()}
+              onClick={() => {
+                const s = rejecting!;
+                setRejecting(null);
+                void act(s.id, () => rejectImport(s.id, reason.trim()), `Rejected ${s.id}.`);
+              }}
+            >
+              Reject import
+            </Button>
+          </>
+        }
+      >
+        <Field label="Reason" hint="Saved with the server record and shown on its page.">
+          <textarea
+            autoFocus
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            className="field resize-y"
+            placeholder="Spec points at a production host"
+          />
+        </Field>
+      </Dialog>
+    </div>
   );
 }

@@ -1,24 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { Button, CopyButton } from "@/components/ui";
 
-/** Shows a client secret once, with copy. It cannot be retrieved again. */
-export function SecretReveal({ secret }: { secret: string }): JSX.Element {
-  const [copied, setCopied] = useState(false);
+/** A secret shown once. Masked until asked, copyable either way. It cannot be retrieved again. */
+export function SecretReveal({ secret, label = "Client secret" }: { secret: string; label?: string }): JSX.Element {
+  const [show, setShow] = useState(false);
   return (
-    <div>
-      <p className="text-xs text-muted mb-1">Client secret — copy it now. You won’t be able to see it again.</p>
-      <div className="flex items-center gap-2">
-        <code className="font-mono text-xs bg-ground border border-rule rounded px-2 py-1 break-all">{secret}</code>
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard.writeText(secret).then(() => setCopied(true));
-          }}
-          className="border border-rule px-2 py-1 rounded text-xs text-ink hover:border-ink/30 shrink-0"
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
+    <div className="rounded-lg border border-warning/30 bg-warning-muted/50 p-3">
+      <p className="mb-2 text-xs text-warning">{label}. Copy it now: it is shown only this once.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 break-all rounded border border-rule bg-ground px-2 py-1.5 font-mono text-xs text-ink">
+          {show ? secret : "•".repeat(Math.min(secret.length, 40))}
+        </code>
+        <Button size="sm" onClick={() => setShow((s) => !s)} aria-pressed={show}>
+          {show ? "Hide" : "Reveal"}
+        </Button>
+        <CopyButton text={secret} />
       </div>
     </div>
   );

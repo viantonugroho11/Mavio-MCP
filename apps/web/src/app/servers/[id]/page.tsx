@@ -1,201 +1,265 @@
+"use client";
+
 import Link from "next/link";
-import { describeServer, type PromptInfo, type ResourceInfo } from "@/lib/api";
+import { useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { deleteServer, describeServer, listTraces, type PromptInfo, type ResourceInfo } from "@/lib/api";
+import { describeError, useAsync } from "@/lib/use-async";
+import { FAIL_STAGE_LABEL, dateTime, relativeTime, sourceLabel } from "@/lib/format";
 import { ToolExplorer } from "@/components/tool-explorer";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  ConfirmDialog,
+  Empty,
+  ErrorNote,
+  Loading,
+  Meta,
+  Panel,
+  Section,
+  StatusDot,
+  Tabs,
+} from "@/components/ui";
 
-export const dynamic = "force-dynamic";
+type Tab = "tools" | "resources" | "prompts" | "connection" | "activity";
 
-export default async function ServerInspector({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<JSX.Element> {
-  const { id } = await params;
-  const desc = await describeServer(id);
-  const { server, tools, resources, prompts, serverInfo, transportMeta, snapshotVersion, snapshotTakenAt } = desc;
+export default function ServerDetailPage(): JSX.Element {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const desc = useAsync(() => describeServer(id), [id]);
+  const [tab, setTab] = useState<Tab>("tools");
+  const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  if (desc.loading && !desc.data) return <Loading label="Loading server" />;
+  if (desc.error || !desc.data) {
+    return (
+      <div className="space-y-4">
+        <h1 className="font-mono text-lg">{id}</h1>
+        <ErrorNote onRetry={() => void desc.reload()}>
+          Could not describe this server. {desc.error}
+        </ErrorNote>
+        <Link href="/servers" className="text-sm text-accent hover:underline">
+          Back to servers
+        </Link>
+      </div>
+    );
+  }
+
+  const { server, tools, resources, prompts, serverInfo, transportMeta, snapshotVersion, snapshotTakenAt } = desc.data;
+  const enc = encodeURIComponent(server.id);
+
+  async function remove(): Promise<void> {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteServer(server.id);
+      router.push("/servers");
+    } catch (e) {
+      setDeleteError(describeError(e));
+      setDeleting(false);
+    }
+  }
 
   return (
-    <section>
-      {/* Breadcrumb */}
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors mb-6"
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-          <path d="M8 2L4 6l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-        All servers
-      </Link>
-
-      {/* Header */}
-      <div className="flex items-start justify-between mb-2">
-        <div>
-          <h1 className="text-[2rem] leading-tight font-bold tracking-tight text-ink">{server.name}</h1>
-          <p className="mt-1 font-mono text-xs text-muted">
-            {server.id} · {server.workspaceId}/{server.projectId} · {server.sourceType}
-            {server.status && <> · <span className="text-ink">{server.status}</span></>}
+    <div>
+      <header className="flex flex-wrap items-start justify-between gap-4 pb-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-xl font-semibold tracking-tight">{server.id}</h1>
+            <StatusDot status={server.status} />
+            {server.approvalStatus && server.approvalStatus !== "approved" && (
+              <Badge tone={server.approvalStatus === "rejected" ? "danger" : "warning"}>
+                {server.approvalStatus === "rejected" ? "Rejected" : "Awaiting approval"}
+              </Badge>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-muted">
+            {server.name && server.name !== server.id && <span className="text-ink">{server.name} · </span>}
+            {sourceLabel(server.sourceType)} · {server.workspaceId}/{server.projectId}
+            {server.lastCheckedAt && <> · checked {relativeTime(server.lastCheckedAt)}</>}
           </p>
+          {server.tags && server.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {server.tags.map((t) => (
+                <Badge key={t} mono>
+                  {t}
+                </Badge>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="flex gap-2">
-          <Link
-            href={`/servers/${encodeURIComponent(server.id)}/traces`}
-            className="px-3 py-1.5 rounded border border-rule text-sm font-semibold text-ink hover:text-ink hover:border-ink/30 transition-colors"
-          >
-            Traces
-          </Link>
-          <Link
-            href={`/servers/${encodeURIComponent(server.id)}/history`}
-            className="px-3 py-1.5 rounded bg-accent-muted text-accent text-xs hover:bg-accent hover:text-white transition-colors"
-          >
-            History
-          </Link>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href={`/playground?server=${enc}`} variant="primary">
+            Open in playground
+          </ButtonLink>
+          <ButtonLink href={`/servers/${enc}/traces`}>Traces</ButtonLink>
+          <ButtonLink href={`/servers/${enc}/history`}>Capability history</ButtonLink>
+          <Button variant="danger" onClick={() => setConfirm(true)}>
+            Delete
+          </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Transport card */}
-      <div className="mt-6 rounded-lg border border-rule bg-panel p-5">
-        <h2 className="text-sm font-semibold text-ink mb-3">Transport</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <MetaItem label="Kind" value={transportMeta.kind} />
-          {transportMeta.endpoint && (
-            <MetaItem label="Endpoint" value={transportMeta.endpoint} mono break />
-          )}
-          {transportMeta.command && (
-            <MetaItem label="Command" value={transportMeta.command} mono />
-          )}
-          <MetaItem
-            label="TLS"
-            value={transportMeta.tls ? "Enabled" : "Disabled"}
-            accent={transportMeta.tls ? "success" : undefined}
-          />
-          {serverInfo?.name && <MetaItem label="Server name" value={serverInfo.name} />}
-          {serverInfo?.version && <MetaItem label="Version" value={serverInfo.version} mono />}
-          {snapshotVersion && (
-            <MetaItem
-              label="Snapshot"
-              value={`${snapshotVersion}${snapshotTakenAt ? ` · ${new Date(snapshotTakenAt).toLocaleString()}` : ""}`}
-              mono
-            />
-          )}
+      {server.rejectionReason && (
+        <div className="mb-4">
+          <ErrorNote>Rejected: {server.rejectionReason}</ErrorNote>
         </div>
-      </div>
+      )}
+      {deleteError && (
+        <div className="mb-4">
+          <ErrorNote>{deleteError}</ErrorNote>
+        </div>
+      )}
 
-      {/* Tools */}
-      <div className="mt-10">
-        <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="text-[2rem] leading-tight font-bold tracking-tight">Tools</h2>
-          <span className="px-2 py-0.5 rounded-full bg-accent-muted text-accent text-xs font-mono font-medium">
-            {tools.length}
-          </span>
-        </div>
-        {tools.length === 0 ? (
-          <p className="text-muted text-sm">No capability snapshot yet.</p>
-        ) : (
-          <ToolExplorer serverId={server.id} tools={tools} />
+      <Tabs
+        label="Server sections"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "tools", label: "Tools", count: tools.length },
+          { value: "resources", label: "Resources", count: resources.length },
+          { value: "prompts", label: "Prompts", count: prompts.length },
+          { value: "connection", label: "Connection" },
+          { value: "activity", label: "Activity" },
+        ]}
+      />
+
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-5">
+        {tab === "tools" && <ToolExplorer serverId={server.id} tools={tools} />}
+        {tab === "resources" && <ResourceList resources={resources} />}
+        {tab === "prompts" && <PromptList prompts={prompts} />}
+        {tab === "connection" && (
+          <div className="space-y-6">
+            <Panel className="p-5">
+              <Meta
+                items={[
+                  ["Transport", <span key="k" className="font-mono">{transportMeta.kind}</span>],
+                  !!transportMeta.endpoint && ["Endpoint", <span key="e" className="break-all font-mono text-xs">{transportMeta.endpoint}</span>],
+                  !!transportMeta.command && ["Command", <span key="c" className="break-all font-mono text-xs">{transportMeta.command}</span>],
+                  ["TLS", transportMeta.tls ? <span className="text-success">Enabled</span> : <span className="text-warning">Not used</span>],
+                  !!serverInfo?.name && ["Reported name", serverInfo.name],
+                  !!serverInfo?.version && ["Reported version", <span key="v" className="font-mono">{serverInfo.version}</span>],
+                  ["Snapshot", snapshotVersion ? <span key="s" className="font-mono text-xs">{snapshotVersion}</span> : "None yet"],
+                  !!snapshotTakenAt && ["Snapshot taken", dateTime(snapshotTakenAt)],
+                  !!server.submittedBy && ["Submitted by", <span key="sb" className="font-mono text-xs">{server.submittedBy}</span>],
+                  !!server.approvedBy && ["Approved by", <span key="ab" className="font-mono text-xs">{server.approvedBy} · {dateTime(server.approvedAt)}</span>],
+                ]}
+              />
+            </Panel>
+            <p className="text-xs text-muted">
+              Connection settings are fixed at import. To change them, delete the server and import it again.
+            </p>
+          </div>
         )}
+        {tab === "activity" && <Activity serverId={server.id} />}
       </div>
 
-      {/* Resources */}
-      {resources.length > 0 && (
-        <div className="mt-10">
-          <div className="flex items-baseline gap-3 mb-4">
-            <h2 className="text-[2rem] leading-tight font-bold tracking-tight">Resources</h2>
-            <span className="px-2 py-0.5 rounded-full bg-bronze-muted text-bronze text-xs font-mono font-medium">
-              {resources.length}
-            </span>
-          </div>
-          <ResourceList resources={resources} />
-        </div>
-      )}
-
-      {/* Prompts */}
-      {prompts.length > 0 && (
-        <div className="mt-10">
-          <div className="flex items-baseline gap-3 mb-4">
-            <h2 className="text-[2rem] leading-tight font-bold tracking-tight">Prompts</h2>
-            <span className="px-2 py-0.5 rounded-full bg-panel text-muted text-xs font-mono font-medium">
-              {prompts.length}
-            </span>
-          </div>
-          <PromptList prompts={prompts} />
-        </div>
-      )}
-    </section>
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title={`Delete ${server.id}?`}
+        danger
+        busy={deleting}
+        confirmLabel="Delete server"
+        onConfirm={() => void remove()}
+        body={
+          <>
+            Agents lose access to its {tools.length} {tools.length === 1 ? "tool" : "tools"} immediately. This cannot be
+            undone; you would need to import the source again.
+          </>
+        }
+      />
+    </div>
   );
 }
 
-function MetaItem({
-  label,
-  value,
-  mono,
-  break: breakAll,
-  accent,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-  break?: boolean;
-  accent?: "success" | "danger";
-}): JSX.Element {
-  const valueClass = accent === "success"
-    ? "text-success"
-    : accent === "danger"
-    ? "text-danger"
-    : "text-ink";
+function Activity({ serverId }: { serverId: string }): JSX.Element {
+  const traces = useAsync(() => listTraces({ server: serverId, limit: 20 }), [serverId]);
+  if (traces.loading) return <Loading label="Loading activity" />;
+  if (traces.error) return <ErrorNote onRetry={() => void traces.reload()}>{traces.error}</ErrorNote>;
+  const list = traces.data ?? [];
+  if (list.length === 0) {
+    return (
+      <Empty title="No traced calls for this server">
+        Set <code className="font-mono text-xs">metadata.trace.enabled = true</code> on the server to record calls.
+      </Empty>
+    );
+  }
   return (
-    <div>
-      <dt className="text-xs font-medium text-muted mb-0.5">{label}</dt>
-      <dd className={`text-sm ${mono ? "font-mono" : ""} ${breakAll ? "break-all" : ""} ${valueClass}`}>
-        {value}
-      </dd>
-    </div>
+    <Section
+      title="Last traced calls"
+      count={list.length}
+      actions={
+        <Link href={`/servers/${encodeURIComponent(serverId)}/traces`} className="text-xs text-muted hover:text-ink">
+          All traces
+        </Link>
+      }
+    >
+      <Panel>
+        <ul className="divide-y divide-rule">
+          {list.map((t) => (
+            <li key={t.id}>
+              <Link
+                href={`/servers/${encodeURIComponent(serverId)}/traces/${encodeURIComponent(t.id)}`}
+                className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-panel-hover"
+              >
+                <span className="truncate font-mono text-[0.8125rem]">{t.toolName}</span>
+                <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
+                  {t.failStage ? <Badge tone="danger">{FAIL_STAGE_LABEL[t.failStage] ?? t.failStage}</Badge> : <Badge tone="success">OK</Badge>}
+                  <span className="tabular">{t.latencyMs} ms</span>
+                  <span>{relativeTime(t.timestamp)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </Section>
   );
 }
 
 function ResourceList({ resources }: { resources: ResourceInfo[] }): JSX.Element {
+  if (resources.length === 0) return <Empty title="No resources">This server does not expose MCP resources.</Empty>;
   return (
-    <div className="rounded-lg border border-rule overflow-hidden">
-      {resources.map((r, i) => (
-        <div key={r.uri} className={`px-5 py-3.5 ${i > 0 ? "border-t border-rule" : ""} bg-panel`}>
-          <div className="flex items-center gap-3 flex-wrap">
-            <code className="font-mono text-sm text-accent">{r.uri}</code>
-            {r.mimeType && (
-              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-ground text-muted border border-rule">
-                {r.mimeType}
-              </span>
-            )}
+    <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-panel">
+      {resources.map((r) => (
+        <li key={r.uri} className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="break-all font-mono text-[0.8125rem] text-ink">{r.uri}</code>
+            {r.mimeType && <Badge mono>{r.mimeType}</Badge>}
           </div>
-          {r.name && <div className="text-sm text-ink mt-0.5">{r.name}</div>}
-          {r.description && <div className="text-xs text-muted mt-0.5">{r.description}</div>}
-        </div>
+          {r.name && <p className="mt-0.5 text-sm text-ink">{r.name}</p>}
+          {r.description && <p className="mt-0.5 text-sm text-muted">{r.description}</p>}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
 function PromptList({ prompts }: { prompts: PromptInfo[] }): JSX.Element {
+  if (prompts.length === 0) return <Empty title="No prompts">This server does not expose MCP prompts.</Empty>;
   return (
-    <div className="rounded-lg border border-rule overflow-hidden">
-      {prompts.map((p, i) => (
-        <div key={p.name} className={`px-5 py-3.5 ${i > 0 ? "border-t border-rule" : ""} bg-panel`}>
-          <code className="font-mono text-sm text-accent">{p.name}</code>
-          {p.description && <div className="text-sm text-muted mt-0.5">{p.description}</div>}
+    <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-panel">
+      {prompts.map((p) => (
+        <li key={p.name} className="px-4 py-3">
+          <code className="font-mono text-[0.8125rem] text-ink">{p.name}</code>
+          {p.description && <p className="mt-0.5 text-sm text-muted">{p.description}</p>}
           {p.arguments && p.arguments.length > 0 && (
             <ul className="mt-2 space-y-1">
               {p.arguments.map((a) => (
-                <li key={a.name} className="flex items-center gap-2 pl-4 text-xs font-mono">
-                  <span className="text-ink">{a.name}</span>
-                  {a.required && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-danger-muted text-danger">
-                      required
-                    </span>
-                  )}
-                  {a.description && <span className="text-muted">— {a.description}</span>}
+                <li key={a.name} className="flex flex-wrap items-baseline gap-2 text-xs">
+                  <span className="font-mono text-ink">{a.name}</span>
+                  {a.required && <span className="text-2xs text-bronze">required</span>}
+                  {a.description && <span className="text-muted">{a.description}</span>}
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

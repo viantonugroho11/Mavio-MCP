@@ -25,12 +25,12 @@ export default async function LoginPage({
 
   return (
     <div className="min-h-screen grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <section className="bg-ink text-ground px-8 py-10 lg:px-14 lg:py-14 flex flex-col">
+      <section className="flex flex-col border-b border-rule bg-rail px-8 py-10 text-ink lg:border-b-0 lg:border-r lg:px-14 lg:py-14">
         <div className="flex items-center gap-2.5">
           <svg width="26" height="26" viewBox="0 0 22 22" aria-hidden="true">
             <circle cx="7" cy="11" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
-            <circle cx="7" cy="11" r="1.75" fill="#5FC3BE" />
-            <path d="M12 11h4.5a3.5 3.5 0 0 0 3.5-3.5V3" fill="none" stroke="#5FC3BE" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="7" cy="11" r="1.75" className="fill-accent" />
+            <path d="M12 11h4.5a3.5 3.5 0 0 0 3.5-3.5V3" fill="none" className="stroke-accent" strokeWidth="2" strokeLinecap="round" />
           </svg>
           <span className="text-xl font-bold tracking-tight">Mavio</span>
         </div>
@@ -38,15 +38,15 @@ export default async function LoginPage({
           <p className="text-[2rem] lg:text-[2.5rem] leading-[1.1] font-bold tracking-tight">
             Every tool your agents use, behind one endpoint.
           </p>
-          <p className="mt-5 text-[1.0625rem] leading-relaxed text-ground/70">
+          <p className="mt-5 text-[1.0625rem] leading-relaxed text-muted">
             Mavio connects your APIs, databases and MCP servers, checks who may call what, and records every call.
           </p>
         </div>
       </section>
 
-      <section className="flex items-center px-6 py-12 lg:px-16 bg-ground">
+      <section className="flex items-center bg-ground px-6 py-12 lg:px-16">
         <div className="w-full max-w-sm mx-auto lg:mx-0">
-          <h1 className="text-2xl font-bold tracking-tight text-ink">Sign in</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">Sign in</h1>
           <p className="mt-1.5 text-muted">Use the account your workspace admin gave you.</p>
 
           {signInError && (
@@ -83,7 +83,7 @@ export default async function LoginPage({
                   <li key={p.id}>
                     <a
                       href={`${apiUrl()}${p.loginUrl}?return_to=${encodeURIComponent(returnTo)}`}
-                      className="flex items-center justify-center gap-3 w-full rounded border border-rule bg-panel px-4 py-2.5 text-[0.9375rem] font-medium text-ink hover:border-ink/40 transition-colors"
+                      className="flex w-full items-center justify-center gap-3 rounded border border-rule-strong bg-raised px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-subtle"
                     >
                       {p.brand === "google" ? (
                         <>

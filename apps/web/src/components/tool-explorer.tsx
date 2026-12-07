@@ -1,83 +1,153 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SchemaTree } from "./schema-tree";
+import { CodeBlock, Empty, SearchInput, Segmented } from "./ui";
 import type { ToolInfo } from "@/lib/api";
 
-export function ToolExplorer({
-  serverId,
-  tools,
-}: {
+export interface ToolEntry {
   serverId: string;
-  tools: ToolInfo[];
+  tool: ToolInfo;
+}
+
+function requiredCount(schema: Record<string, unknown>): number {
+  const r = (schema as { required?: unknown }).required;
+  return Array.isArray(r) ? r.length : 0;
+}
+
+function propCount(schema: Record<string, unknown>): number {
+  const p = (schema as { properties?: Record<string, unknown> }).properties;
+  return p ? Object.keys(p).length : 0;
+}
+
+/**
+ * Searchable tool list. Each row opens to show its input schema as a tree or raw JSON,
+ * and links straight into the playground with the tool preselected.
+ */
+export function ToolExplorer({
+  tools,
+  showServer = false,
+  serverId,
+}: {
+  tools: ToolInfo[] | ToolEntry[];
+  showServer?: boolean;
+  serverId?: string;
 }): JSX.Element {
+  const entries: ToolEntry[] = useMemo(
+    () =>
+      (tools as Array<ToolInfo | ToolEntry>).map((t) =>
+        "tool" in t ? t : { serverId: serverId ?? "", tool: t },
+      ),
+    [tools, serverId],
+  );
   const [q, setQ] = useState("");
-  const [showRaw, setShowRaw] = useState(false);
+  const [view, setView] = useState<"tree" | "json">("tree");
+  const [open, setOpen] = useState<string | null>(entries.length === 1 ? key(entries[0]!) : null);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return tools;
-    return tools.filter(
-      (t) =>
-        t.name.toLowerCase().includes(needle) ||
-        (t.description ?? "").toLowerCase().includes(needle),
+    if (!needle) return entries;
+    return entries.filter((e) =>
+      `${e.serverId} ${e.tool.name} ${e.tool.description ?? ""}`.toLowerCase().includes(needle),
     );
-  }, [tools, q]);
+  }, [entries, q]);
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-4">
-        <input
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SearchInput
+          label="Search tools"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="filter tools by name or description…"
-          className="flex-1 px-3 py-2 bg-panel border border-rule text-sm font-mono focus:outline-none focus:border-bronze"
+          onChange={setQ}
+          placeholder={showServer ? "Search tool, description or server" : "Search tool or description"}
+          className="w-full sm:w-80"
         />
-        <label className="text-xs text-muted flex items-center gap-1 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showRaw}
-            onChange={(e) => setShowRaw(e.target.checked)}
-          />
-          raw JSON
-        </label>
-        <span className="text-xs font-mono text-muted">
-          {filtered.length}/{tools.length}
+        <Segmented
+          label="Schema view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "tree", label: "Tree" },
+            { value: "json", label: "JSON" },
+          ]}
+        />
+        <span className="tabular ml-auto text-xs text-muted">
+          {filtered.length} of {entries.length}
         </span>
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-muted text-sm">No match.</p>
+        <Empty title={entries.length ? "No tools match" : "No tools"}>
+          {entries.length ? "Try a shorter search." : "This server has no capability snapshot yet."}
+        </Empty>
       ) : (
-        <ul className="divide-y divide-rule border-t border-b border-rule">
-          {filtered.map((t) => (
-            <li key={t.name} className="py-4">
-              <div className="flex items-baseline gap-3">
-                <code className="font-mono text-sm text-accent">
-                  {serverId}.{t.name}
-                </code>
-                {t.description && (
-                  <span className="text-sm text-muted">{t.description}</span>
-                )}
-              </div>
-              <details className="mt-2" open={filtered.length <= 5}>
-                <summary className="text-sm font-semibold text-ink cursor-pointer">
-                  input schema
-                </summary>
-                <div className="mt-2 bg-panel p-3">
-                  {showRaw ? (
-                    <pre className="text-xs font-mono overflow-x-auto">
-                      {JSON.stringify(t.inputSchema, null, 2)}
-                    </pre>
-                  ) : (
-                    <SchemaTree schema={t.inputSchema} />
-                  )}
+        <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-panel">
+          {filtered.map((e) => {
+            const k = key(e);
+            const isOpen = open === k;
+            const req = requiredCount(e.tool.inputSchema);
+            const props = propCount(e.tool.inputSchema);
+            return (
+              <li key={k}>
+                <div className="flex items-start gap-3 px-4 py-3">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`schema-${k}`}
+                    onClick={() => setOpen(isOpen ? null : k)}
+                    className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                  >
+                    <svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      aria-hidden="true"
+                      className={`mt-1.5 shrink-0 text-subtle transition-transform ${isOpen ? "rotate-90" : ""}`}
+                    >
+                      <path d="M3 1.5L6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                    <span className="min-w-0">
+                      <span className="block font-mono text-[0.8125rem] text-ink">
+                        {showServer && <span className="text-muted">{e.serverId}.</span>}
+                        {e.tool.name}
+                      </span>
+                      {e.tool.description && (
+                        <span className={`mt-0.5 block text-sm text-muted ${isOpen ? "" : "line-clamp-1"}`}>
+                          {e.tool.description}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  <span className="hidden shrink-0 pt-0.5 text-xs text-subtle sm:block tabular">
+                    {props} {props === 1 ? "param" : "params"}
+                    {req > 0 && `, ${req} required`}
+                  </span>
+                  <Link
+                    href={`/playground?server=${encodeURIComponent(e.serverId)}&tool=${encodeURIComponent(e.tool.name)}`}
+                    className="shrink-0 rounded border border-rule-strong px-2 py-0.5 text-xs text-ink hover:border-accent hover:text-accent"
+                  >
+                    Run
+                  </Link>
                 </div>
-              </details>
-            </li>
-          ))}
+                {isOpen && (
+                  <div id={`schema-${k}`} className="border-t border-rule bg-ground px-4 py-3">
+                    {view === "json" ? (
+                      <CodeBlock value={e.tool.inputSchema} title="inputSchema" />
+                    ) : (
+                      <SchemaTree schema={e.tool.inputSchema} />
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
+}
+
+function key(e: ToolEntry): string {
+  return `${e.serverId}::${e.tool.name}`.replace(/[^a-zA-Z0-9_-]/g, "_");
 }

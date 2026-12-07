@@ -1,287 +1,344 @@
 "use client";
-import { useState } from "react";
+
+import Link from "next/link";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { importGraphqlEndpoint, importMcp, importOpenApi, importSql, type McpTransport } from "@/lib/api";
+import { describeError } from "@/lib/use-async";
+import { Button, ErrorNote, Field, Notice, PageHeader, Panel } from "@/components/ui";
 
-type Tab = "openapi" | "sql" | "graphql" | "mcp";
+type Kind = "openapi" | "sql" | "graphql" | "mcp";
+
+const KINDS: Array<{ value: Kind; label: string; detail: string }> = [
+  { value: "openapi", label: "OpenAPI", detail: "Each operation in a spec becomes a tool." },
+  { value: "sql", label: "PostgreSQL", detail: "Query tables you allow, read-only by default." },
+  { value: "graphql", label: "GraphQL", detail: "Queries and mutations from introspection." },
+  { value: "mcp", label: "MCP server", detail: "Mirror an existing server over stdio, HTTP or SSE." },
+];
+
+// Imports land in the default workspace's sandbox project, as before the redesign.
+const TARGET = { workspaceId: "default", projectId: "sandbox" } as const;
+
+type Submit = (fn: () => Promise<string>) => void;
 
 export default function ImportsPage(): JSX.Element {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("openapi");
+  const [kind, setKind] = useState<Kind>("openapi");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
-  const finish = (id: string, msg: string): void => {
-    setOk(`${msg} — submitted for admin approval`);
-    setTimeout(() => router.push(`/imports/pending`), 800);
-  };
-
-  const wrap = async (fn: () => Promise<{ id: string; msg: string }>): Promise<void> => {
+  const submit: Submit = (fn) => {
     setError(null);
     setOk(null);
     setPending(true);
-    try {
-      const { id, msg } = await fn();
-      finish(id, msg);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPending(false);
-    }
+    fn()
+      .then((msg) => {
+        setOk(`${msg}. It is waiting for admin approval; opening the approval queue.`);
+        setTimeout(() => router.push("/imports/pending"), 900);
+      })
+      .catch((e: unknown) => setError(describeError(e)))
+      .finally(() => setPending(false));
   };
 
   return (
-    <section>
-      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mb-6">Import a source</h1>
+    <div>
+      <PageHeader
+        title="Add source"
+        description="Register a source with Mavio. An admin approves it before agents can call its tools."
+        actions={
+          <Link href="/imports/pending" className="text-sm text-muted hover:text-ink">
+            Pending approval
+          </Link>
+        }
+      />
 
-      <div className="flex gap-4 border-b border-rule mb-6">
-        {(["openapi", "sql", "graphql", "mcp"] as Tab[]).map((k) => (
-          <button
-            key={k}
-            onClick={() => setTab(k)}
-            className={`px-3 py-2 text-xs ${
-              tab === k ? "border-b-2 border-accent text-ink" : "text-muted"
-            }`}
-          >
-            {k}
-          </button>
-        ))}
+      <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <div role="radiogroup" aria-label="Source type" className="flex gap-2 overflow-x-auto lg:flex-col">
+          {KINDS.map((k) => {
+            const on = k.value === kind;
+            return (
+              <button
+                key={k.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  setKind(k.value);
+                  setError(null);
+                  setOk(null);
+                }}
+                className={`min-w-[11rem] rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  on ? "border-accent/60 bg-accent-muted" : "border-rule bg-panel hover:border-rule-strong"
+                }`}
+              >
+                <span className={`block text-sm font-medium ${on ? "text-ink" : "text-ink"}`}>{k.label}</span>
+                <span className="mt-0.5 block text-xs text-muted">{k.detail}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Panel className="p-5">
+          {kind === "openapi" && <OpenApiForm pending={pending} onSubmit={submit} />}
+          {kind === "sql" && <SqlForm pending={pending} onSubmit={submit} />}
+          {kind === "graphql" && <GraphqlForm pending={pending} onSubmit={submit} />}
+          {kind === "mcp" && <McpForm pending={pending} onSubmit={submit} />}
+          {(ok || error) && (
+            <div className="mt-5">
+              {ok && <Notice>{ok}</Notice>}
+              {error && <ErrorNote>{error}</ErrorNote>}
+            </div>
+          )}
+        </Panel>
       </div>
-
-      {tab === "openapi" && <OpenApiForm pending={pending} onSubmit={wrap} />}
-      {tab === "sql" && <SqlForm pending={pending} onSubmit={wrap} />}
-      {tab === "graphql" && <GraphqlForm pending={pending} onSubmit={wrap} />}
-      {tab === "mcp" && <McpForm pending={pending} onSubmit={wrap} />}
-
-      {ok && <p className="mt-4 text-sm text-accent font-mono">{ok}</p>}
-      {error && <p className="mt-4 text-sm text-rose-700 font-mono">{error}</p>}
-    </section>
+    </div>
   );
 }
 
-interface SubmitProps {
+interface FormProps {
   pending: boolean;
-  onSubmit: (fn: () => Promise<{ id: string; msg: string }>) => Promise<void>;
+  onSubmit: Submit;
 }
 
-function Field({
+function FormShell({
+  onSubmit,
+  pending,
   label,
-  span,
   children,
 }: {
+  onSubmit: () => void;
+  pending: boolean;
   label: string;
-  span?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }): JSX.Element {
   return (
-    <label className={`block ${span ? "col-span-2" : ""}`}>
-      <span className="block text-sm font-semibold text-ink mb-1">{label}</span>
+    <form
+      className="grid max-w-2xl gap-4"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
       {children}
-    </label>
+      <div>
+        <Button type="submit" variant="primary" loading={pending}>
+          {pending ? "Submitting" : label}
+        </Button>
+      </div>
+    </form>
   );
 }
 
-function OpenApiForm({ pending, onSubmit }: SubmitProps): JSX.Element {
-  const [id, setId] = useState("petstore");
-  const [url, setUrl] = useState("https://petstore3.swagger.io/api/v3/openapi.json");
+function ServerIdField({ value, onChange }: { value: string; onChange: (v: string) => void }): JSX.Element {
+  return (
+    <Field label="Server id" hint="Prefix for its tools, as in id.tool_name. Must be unique.">
+      <input value={value} onChange={(e) => onChange(e.target.value)} required placeholder="billing" className="field-mono max-w-xs" />
+    </Field>
+  );
+}
+
+function UpstreamField({ value, onChange }: { value: string; onChange: (v: string) => void }): JSX.Element {
+  return (
+    <Field label="Upstream OAuth provider (optional)" hint="Per-user token exchange, for example a Keycloak provider id.">
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="keycloak-billing" className="field-mono" />
+    </Field>
+  );
+}
+
+/** Input for values that may hold credentials: hidden until asked. */
+function SecretInput({
+  value,
+  onChange,
+  placeholder,
+  required,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  required?: boolean;
+}): JSX.Element {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <input
+        type={show ? "text" : "password"}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        required={required}
+        className="field-mono"
+      />
+      <Button size="md" onClick={() => setShow((s) => !s)} aria-pressed={show}>
+        {show ? "Hide" : "Show"}
+      </Button>
+    </div>
+  );
+}
+
+function OpenApiForm({ pending, onSubmit }: FormProps): JSX.Element {
+  const [id, setId] = useState("");
+  const [url, setUrl] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [upstream, setUpstream] = useState("");
-
   return (
-    <form
-      className="grid grid-cols-2 gap-4 max-w-2xl"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSubmit(async () => {
-          const r = await importOpenApi({
-            id,
-            workspaceId: "default",
-            projectId: "sandbox",
-            url,
-            baseUrl,
-            upstreamOAuthProvider: upstream || undefined,
-          });
-          void r;
-          return { id, msg: `Submitted OpenAPI spec` };
-        });
-      }}
+    <FormShell
+      pending={pending}
+      label="Import OpenAPI"
+      onSubmit={() =>
+        onSubmit(async () => {
+          await importOpenApi({ id, ...TARGET, url, baseUrl, upstreamOAuthProvider: upstream || undefined });
+          return `Submitted ${id}`;
+        })
+      }
     >
-      <Field label="Server ID">
-        <input value={id} onChange={(e) => setId(e.target.value)} required className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
+      <ServerIdField value={id} onChange={setId} />
+      <Field label="Spec URL" hint="JSON or YAML, OpenAPI 3.x.">
+        <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="https://petstore3.swagger.io/api/v3/openapi.json" className="field-mono" />
       </Field>
-      <Field label="OpenAPI URL" span>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
+      <Field label="Base URL override (optional)" hint="Only needed when the spec has no servers list.">
+        <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com" className="field-mono" />
       </Field>
-      <Field label="Base URL (override)" span>
-        <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="only if spec has no servers[]" className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
-      </Field>
-      <Field label="Upstream OAuth provider (per-user; e.g. KrakenD/Keycloak token-exchange)" span>
-        <input value={upstream} onChange={(e) => setUpstream(e.target.value)} placeholder="optional — e.g. keycloak-billing" className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
-      </Field>
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
-        {pending ? "Importing…" : "Import OpenAPI"}
-      </button>
-    </form>
+      <UpstreamField value={upstream} onChange={setUpstream} />
+    </FormShell>
   );
 }
 
-function SqlForm({ pending, onSubmit }: SubmitProps): JSX.Element {
-  const [id, setId] = useState("analytics");
-  const [dsn, setDsn] = useState("postgres://mavio:mavio@localhost:5432/mavio");
+function SqlForm({ pending, onSubmit }: FormProps): JSX.Element {
+  const [id, setId] = useState("");
+  const [dsn, setDsn] = useState("");
   const [tables, setTables] = useState("");
   const [readOnly, setReadOnly] = useState(true);
-
   return (
-    <form
-      className="grid grid-cols-2 gap-4 max-w-2xl"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSubmit(async () => {
-          const list = tables ? tables.split(",").map((s) => s.trim()) : undefined;
-          const r = await importSql({
-            id,
-            workspaceId: "default",
-            projectId: "sandbox",
-            dsn,
-            allowedTables: list,
-            readOnly,
-          });
-          void r;
-          return { id, msg: `Submitted SQL source` };
-        });
-      }}
+    <FormShell
+      pending={pending}
+      label="Import PostgreSQL"
+      onSubmit={() =>
+        onSubmit(async () => {
+          const allowedTables = tables.trim() ? tables.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+          await importSql({ id, ...TARGET, dsn, allowedTables, readOnly });
+          return `Submitted ${id}`;
+        })
+      }
     >
-      <Field label="Server ID">
-        <input value={id} onChange={(e) => setId(e.target.value)} required className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
+      <ServerIdField value={id} onChange={setId} />
+      <Field label="Connection string" hint="Contains a password, so it is hidden by default.">
+        <SecretInput value={dsn} onChange={setDsn} required placeholder="postgres://user:password@host:5432/db" />
       </Field>
-      <Field label="Postgres DSN" span>
-        <input value={dsn} onChange={(e) => setDsn(e.target.value)} className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
+      <Field label="Allowed tables (optional)" hint="Comma separated. Leave empty to allow every table.">
+        <input value={tables} onChange={(e) => setTables(e.target.value)} placeholder="users, orders" className="field-mono" />
       </Field>
-      <Field label="Allowed tables (comma-separated; empty = all)" span>
-        <input value={tables} onChange={(e) => setTables(e.target.value)} placeholder="users, orders" className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
-      </Field>
-      <label className="col-span-2 flex items-center gap-2 text-sm font-mono">
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
-        read-only (default on)
+        Read-only
+        <span className="text-xs text-muted">Turn off only if agents must write to this database.</span>
       </label>
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
-        {pending ? "Importing…" : "Import SQL"}
-      </button>
-    </form>
+    </FormShell>
   );
 }
 
-function GraphqlForm({ pending, onSubmit }: SubmitProps): JSX.Element {
-  const [id, setId] = useState("countries");
-  const [endpoint, setEndpoint] = useState("https://countries.trevorblades.com/graphql");
-
+function GraphqlForm({ pending, onSubmit }: FormProps): JSX.Element {
+  const [id, setId] = useState("");
+  const [endpoint, setEndpoint] = useState("");
   return (
-    <form
-      className="grid grid-cols-2 gap-4 max-w-2xl"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSubmit(async () => {
-          await importGraphqlEndpoint({ id, workspaceId: "default", projectId: "sandbox", endpoint });
-          return { id, msg: `Submitted GraphQL endpoint` };
-        });
-      }}
+    <FormShell
+      pending={pending}
+      label="Import GraphQL"
+      onSubmit={() =>
+        onSubmit(async () => {
+          await importGraphqlEndpoint({ id, ...TARGET, endpoint });
+          return `Submitted ${id}`;
+        })
+      }
     >
-      <Field label="Server ID">
-        <input value={id} onChange={(e) => setId(e.target.value)} required className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
+      <ServerIdField value={id} onChange={setId} />
+      <Field label="Endpoint" hint="Must allow introspection.">
+        <input type="url" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} required placeholder="https://countries.trevorblades.com/graphql" className="field-mono" />
       </Field>
-      <Field label="GraphQL endpoint" span>
-        <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm" />
-      </Field>
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
-        {pending ? "Importing…" : "Import GraphQL"}
-      </button>
-    </form>
+    </FormShell>
   );
 }
 
-function McpForm({ pending, onSubmit }: SubmitProps): JSX.Element {
-  const [id, setId] = useState("filesystem");
+function McpForm({ pending, onSubmit }: FormProps): JSX.Element {
+  const [id, setId] = useState("");
   const [kind, setKind] = useState<"stdio" | "http" | "sse">("stdio");
-  const [command, setCommand] = useState("npx -y @modelcontextprotocol/server-filesystem /tmp");
+  const [command, setCommand] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [headersText, setHeadersText] = useState("");
   const [secretRef, setSecretRef] = useState("");
   const [upstream, setUpstream] = useState("");
 
-  const inputCls = "w-full border border-rule bg-ground px-3 py-2 font-mono text-sm";
+  let headersError: string | null = null;
+  if (headersText.trim()) {
+    try {
+      const h = JSON.parse(headersText) as unknown;
+      if (!h || typeof h !== "object" || Array.isArray(h)) headersError = "Headers must be a JSON object.";
+    } catch {
+      headersError = "Not valid JSON.";
+    }
+  }
 
   return (
-    <form
-      className="grid grid-cols-2 gap-4 max-w-2xl"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSubmit(async () => {
-          let transport: McpTransport;
+    <FormShell
+      pending={pending}
+      label="Import MCP server"
+      onSubmit={() =>
+        onSubmit(async () => {
+          if (headersError) throw new Error(`Custom headers: ${headersError}`);
           const auth = secretRef ? ({ type: "bearer", secretRef } as const) : undefined;
-          let headers: Record<string, string> | undefined;
-          if (headersText.trim()) {
-            try {
-              headers = JSON.parse(headersText) as Record<string, string>;
-            } catch {
-              throw new Error("Headers must be valid JSON, e.g. {\"x-api-key\":\"…\"}");
-            }
-          }
+          const headers = headersText.trim() ? (JSON.parse(headersText) as Record<string, string>) : undefined;
+          let transport: McpTransport;
           if (kind === "stdio") {
             const parts = command.trim().split(/\s+/);
-            transport = { type: "stdio", command: parts[0], args: parts.slice(1) };
+            transport = { type: "stdio", command: parts[0] ?? "", args: parts.slice(1) };
           } else if (kind === "http") {
             transport = { type: "http", baseUrl: endpoint, headers, auth };
           } else {
             transport = { type: "sse", url: endpoint, headers, auth };
           }
-          await importMcp({
-            id,
-            workspaceId: "default",
-            projectId: "sandbox",
-            transport,
-            upstreamOAuthProvider: upstream || undefined,
-          });
-          return { id, msg: `Submitted MCP mirror (${kind})` };
-        });
-      }}
+          await importMcp({ id, ...TARGET, transport, upstreamOAuthProvider: upstream || undefined });
+          return `Submitted ${id} (${kind})`;
+        })
+      }
     >
-      <Field label="Server ID">
-        <input value={id} onChange={(e) => setId(e.target.value)} required className={inputCls} />
-      </Field>
+      <ServerIdField value={id} onChange={setId} />
       <Field label="Transport">
-        <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={inputCls}>
+        <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className="field max-w-xs">
           <option value="stdio">stdio (child process)</option>
-          <option value="http">http</option>
-          <option value="sse">sse</option>
+          <option value="http">Streamable HTTP</option>
+          <option value="sse">SSE</option>
         </select>
       </Field>
-
       {kind === "stdio" ? (
-        <Field label="Command (space-separated argv)" span>
-          <input value={command} onChange={(e) => setCommand(e.target.value)} required className={inputCls} />
+        <Field label="Command" hint="Program and arguments, separated by spaces.">
+          <input value={command} onChange={(e) => setCommand(e.target.value)} required placeholder="npx -y @modelcontextprotocol/server-filesystem /tmp" className="field-mono" />
         </Field>
       ) : (
         <>
-          <Field label={kind === "http" ? "Base URL" : "SSE URL"} span>
-            <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} required placeholder="https://workbench-uat.amartha.id/mcp" className={inputCls} />
+          <Field label={kind === "http" ? "Base URL" : "SSE URL"}>
+            <input type="url" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} required placeholder="https://mcp.example.com/mcp" className="field-mono" />
           </Field>
-          <Field label="Custom headers (JSON, optional)" span>
-            <textarea value={headersText} onChange={(e) => setHeadersText(e.target.value)} rows={3} placeholder={'{ "x-workbench-api-key": "YOUR_API_KEY" }'} className={`${inputCls} resize-y`} />
+          <Field
+            label="Custom headers (optional)"
+            error={headersError}
+            hint="JSON object. Prefer a secret reference below over pasting keys here."
+          >
+            <textarea
+              value={headersText}
+              onChange={(e) => setHeadersText(e.target.value)}
+              rows={3}
+              spellCheck={false}
+              placeholder={'{ "x-api-key": "secret://SEARCH_KEY" }'}
+              className="field-mono resize-y"
+            />
           </Field>
-          <Field label="Bearer secret ref (optional)" span>
-            <input value={secretRef} onChange={(e) => setSecretRef(e.target.value)} placeholder="secret://SEARCH_TOKEN" className={inputCls} />
+          <Field label="Bearer token secret reference (optional)" hint="A reference such as secret://NAME, not the token itself.">
+            <input value={secretRef} onChange={(e) => setSecretRef(e.target.value)} placeholder="secret://SEARCH_TOKEN" className="field-mono" />
           </Field>
         </>
       )}
-
-      <Field label="Upstream OAuth provider (per-user; optional)" span>
-        <input value={upstream} onChange={(e) => setUpstream(e.target.value)} placeholder="optional — e.g. keycloak-billing" className={inputCls} />
-      </Field>
-
-      <button type="submit" disabled={pending} className="col-span-2 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40 justify-self-start">
-        {pending ? "Importing…" : "Import MCP"}
-      </button>
-    </form>
+      <UpstreamField value={upstream} onChange={setUpstream} />
+    </FormShell>
   );
 }
