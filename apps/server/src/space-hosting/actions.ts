@@ -121,7 +121,7 @@ export function applyRowFilter(spec: ActionSpec, result: unknown, viewerEmail: s
   if (!isPlainObject(result) || !Array.isArray(result.rows) || !result.rows.every(isPlainObject)) {
     throw new BridgeRefused(
       // Not in BridgeRefusalCode yet; adding it there is a change to bridge.ts.
-      "ROW_FILTER_UNSUPPORTED" as ConstructorParameters<typeof BridgeRefused>[0],
+      "ROW_FILTER_UNSUPPORTED",
       `action ${spec.name} returned a non-tabular result`,
     );
   }
