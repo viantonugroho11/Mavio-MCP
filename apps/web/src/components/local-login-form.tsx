@@ -33,7 +33,7 @@ export function LocalLoginForm({ returnTo }: { returnTo: string }): JSX.Element 
   };
 
   const field =
-    "mt-1.5 w-full rounded border border-rule bg-panel px-3 py-2.5 text-[0.9375rem] text-ink hover:border-ink/40 focus:border-accent transition-colors";
+    "field mt-1.5 py-2.5";
 
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -67,7 +67,7 @@ export function LocalLoginForm({ returnTo }: { returnTo: string }): JSX.Element 
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded bg-accent px-4 py-2.5 text-[0.9375rem] font-semibold text-white hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full rounded bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

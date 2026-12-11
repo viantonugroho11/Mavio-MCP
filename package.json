@@ -4,7 +4,7 @@
   "private": true,
   "description": "All-in-one developer toolkit for the Model Context Protocol ecosystem",
   "license": "Apache-2.0",
-  "packageManager": "pnpm@9.12.0",
+  "packageManager": "pnpm@9.15.9",
   "engines": {
     "node": ">=20.11.0"
   },
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
+    "next": "^15.5.24",
     "rimraf": "^5.0.5",
     "turbo": "^2.1.0",
     "typescript": "^5.5.4",

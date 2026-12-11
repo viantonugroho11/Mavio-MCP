@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import {
   getSpaceApp,
@@ -10,142 +10,154 @@ import {
   revokeSpaceSecret,
   setSpaceAppDestructive,
   setSpaceAppStatus,
-  type SpaceApp,
-  type SpaceGrant,
-  type SpaceSecretInfo,
 } from "@/lib/space-api";
+import { describeError, useAsync } from "@/lib/use-async";
+import { dateTime, relativeTime } from "@/lib/format";
+import { Badge, Button, ConfirmDialog, ErrorNote, Loading, Panel, Section } from "@/components/ui";
 import { SecretReveal } from "../secret-reveal";
 
-interface Detail {
-  app: SpaceApp;
-  secrets: SpaceSecretInfo[];
-  grants: SpaceGrant[];
-  canApprove: boolean;
+interface Pending {
+  title: string;
+  body: ReactNode;
+  label: string;
+  danger?: boolean;
+  run: () => Promise<unknown>;
 }
 
 export default function SpaceAppDetailPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
-  const [d, setD] = useState<Detail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: d, error, loading, reload } = useAsync(() => getSpaceApp(id), [id]);
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [newSecret, setNewSecret] = useState<string | null>(null);
-
-  const refresh = async (): Promise<void> => {
-    try {
-      setD(await getSpaceApp(id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  const [confirm, setConfirm] = useState<Pending | null>(null);
 
   async function act(fn: () => Promise<unknown>): Promise<void> {
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await fn();
-      await refresh();
+      await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setActionError(describeError(e));
     } finally {
       setBusy(false);
+      setConfirm(null);
     }
   }
 
+  if (loading && !d) return <Loading label="Loading app" />;
   if (!d) {
-    return error ? <p className="text-sm text-rose-700 font-mono">{error}</p> : <p className="text-sm text-muted font-mono">Loading…</p>;
+    return (
+      <div className="space-y-4">
+        <ErrorNote onRetry={() => void reload()}>{error ?? "App not found."}</ErrorNote>
+        <Link href="/space/apps" className="text-sm text-accent hover:underline">
+          Back to Space apps
+        </Link>
+      </div>
+    );
   }
   const { app } = d;
-  const btn = "border border-rule px-3 py-1 rounded text-xs text-ink hover:border-ink/30 disabled:opacity-40";
+  const active = app.status === "active";
 
   return (
-    <section className="space-y-8">
-      <div>
-        <Link href="/space/apps" className="text-sm text-accent hover:underline">
-          Space apps
-        </Link>
-        <h1 className="text-[2rem] leading-tight font-bold tracking-tight mt-2">{app.name}</h1>
-        <p className="text-sm text-muted font-mono mt-1">
-          client_id <span className="text-ink">{app.id}</span>, {app.type},{" "}
-          <span className={app.status === "active" ? "text-emerald-700" : ""}>{app.status}</span>
-        </p>
-      </div>
-      {error && <p className="text-sm text-rose-700 font-mono">{error}</p>}
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-xl font-semibold tracking-tight">{app.name}</h1>
+            <Badge tone={active ? "success" : "warning"}>{active ? "Active" : "Suspended"}</Badge>
+          </div>
+          <p className="mt-1 text-sm text-muted">
+            client_id <code className="font-mono text-xs text-ink">{app.id}</code> ·{" "}
+            {app.type === "confidential" ? "Confidential" : "Public (PKCE)"} · created {dateTime(app.createdAt)}
+          </p>
+        </div>
+        {d.canApprove && (
+          <div className="flex gap-2">
+            {active ? (
+              <Button
+                variant="danger"
+                disabled={busy}
+                onClick={() =>
+                  setConfirm({
+                    title: `Suspend ${app.name}?`,
+                    body: "Every call it makes is refused until it is activated again.",
+                    label: "Suspend app",
+                    danger: true,
+                    run: () => setSpaceAppStatus(app.id, "suspended"),
+                  })
+                }
+              >
+                Suspend
+              </Button>
+            ) : (
+              <Button variant="primary" loading={busy} onClick={() => void act(() => setSpaceAppStatus(app.id, "active"))}>
+                Activate
+              </Button>
+            )}
+          </div>
+        )}
+      </header>
 
-      <div className="grid sm:grid-cols-2 gap-6 text-sm">
-        <div>
-          <h2 className="text-sm font-semibold text-ink mb-2">Redirect URIs</h2>
-          <ul className="font-mono text-xs space-y-1">
-            {app.redirectUris.length ? app.redirectUris.map((u) => <li key={u}>{u}</li>) : <li className="text-muted">none</li>}
+      {actionError && <ErrorNote>{actionError}</ErrorNote>}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel className="p-4">
+          <h2 className="mb-2 text-xs font-medium text-muted">Redirect URIs</h2>
+          <ul className="space-y-1 font-mono text-xs">
+            {app.redirectUris.length ? app.redirectUris.map((u) => <li key={u} className="break-all">{u}</li>) : <li className="text-muted">None</li>}
           </ul>
-        </div>
-        <div>
-          <h2 className="text-sm font-semibold text-ink mb-2">Allowed scopes</h2>
-          <ul className="font-mono text-xs space-y-1">
+        </Panel>
+        <Panel className="p-4">
+          <h2 className="mb-2 text-xs font-medium text-muted">Scopes it may request</h2>
+          <div className="flex flex-wrap gap-1">
             {app.allowedScopes.map((s) => (
-              <li key={s}>{s}</li>
+              <Badge key={s} mono tone={s === "effect:destructive" ? "danger" : "neutral"}>
+                {s}
+              </Badge>
             ))}
-          </ul>
-        </div>
+          </div>
+        </Panel>
       </div>
 
       {d.canApprove && (
-        <div className="border border-rule rounded p-4">
-          <h2 className="text-sm font-semibold text-ink mb-3">Approval</h2>
-          <div className="flex flex-wrap gap-3 items-center">
-            {app.status === "active" ? (
-              <button
-                type="button"
-                disabled={busy}
-                className={btn}
-                onClick={() => {
-                  if (window.confirm(`Suspend ${app.name}? Every call it makes will be refused until reactivated.`)) {
-                    void act(() => setSpaceAppStatus(app.id, "suspended"));
-                  }
-                }}
-              >
-                Suspend app
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={busy}
-                className="bg-accent text-white px-3 py-1 rounded text-xs hover:bg-accent-hover disabled:opacity-40"
-                onClick={() => void act(() => setSpaceAppStatus(app.id, "active"))}
-              >
-                Activate app
-              </button>
-            )}
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={!app.requiresApproval}
-                onChange={(e) => {
-                  const allowed = e.target.checked;
-                  if (!allowed || window.confirm("Let users grant this app delete and other irreversible actions?")) {
-                    void act(() => setSpaceAppDestructive(app.id, allowed));
-                  }
-                }}
-              />
-              Users may grant <code className="font-mono text-xs">effect:destructive</code>
-            </label>
-          </div>
-        </div>
+        <Section title="Destructive actions">
+          <Panel className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm text-muted">
+              Users may grant <code className="font-mono text-xs text-ink">effect:destructive</code>: delete data and take
+              irreversible actions through this app.
+            </p>
+            <Button
+              variant={app.requiresApproval ? "secondary" : "danger"}
+              disabled={busy}
+              onClick={() =>
+                app.requiresApproval
+                  ? setConfirm({
+                      title: "Allow destructive actions?",
+                      body: "Users will be able to let this app delete data and take irreversible actions on their behalf.",
+                      label: "Allow",
+                      danger: true,
+                      run: () => setSpaceAppDestructive(app.id, true),
+                    })
+                  : void act(() => setSpaceAppDestructive(app.id, false))
+              }
+            >
+              {app.requiresApproval ? "Allow" : "Disallow"}
+            </Button>
+          </Panel>
+        </Section>
       )}
 
       {app.type === "confidential" && (
-        <div className="border border-rule rounded p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-ink">Client secrets (max 2)</h2>
-            <button
-              type="button"
+        <Section
+          title="Client secrets"
+          count={d.secrets.length}
+          actions={
+            <Button
+              size="sm"
               disabled={busy || d.secrets.length >= 2}
-              className={btn}
+              title={d.secrets.length >= 2 ? "Revoke one first: at most two secrets at a time" : undefined}
               onClick={() =>
                 void act(async () => {
                   setNewSecret((await issueSpaceSecret(app.id)).clientSecret);
@@ -153,71 +165,101 @@ export default function SpaceAppDetailPage(): JSX.Element {
               }
             >
               New secret
-            </button>
-          </div>
+            </Button>
+          }
+        >
           {newSecret && (
             <div className="mb-3">
               <SecretReveal secret={newSecret} />
             </div>
           )}
-          {d.secrets.length === 0 ? (
-            <p className="text-sm text-muted font-mono">No active secrets.</p>
-          ) : (
-            <ul className="space-y-2 text-sm">
-              {d.secrets.map((s) => (
-                <li key={s.id} className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-muted">
-                    created {new Date(s.createdAt).toLocaleString()} · last used{" "}
-                    {s.lastUsedAt ? new Date(s.lastUsedAt).toLocaleString() : "never"}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={btn}
-                    onClick={() => {
-                      if (window.confirm("Revoke this secret? Anything still using it will stop authenticating.")) {
-                        void act(() => revokeSpaceSecret(app.id, s.id));
+          <Panel>
+            {d.secrets.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted">No active secrets. The app cannot authenticate until you issue one.</p>
+            ) : (
+              <ul className="divide-y divide-rule">
+                {d.secrets.map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                    <span className="text-xs text-muted">
+                      <span className="font-mono text-ink">id …{s.id.slice(-6)}</span> · created {dateTime(s.createdAt)} · last used{" "}
+                      {relativeTime(s.lastUsedAt)}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirm({
+                          title: "Revoke this secret?",
+                          body: "Anything still using it stops authenticating immediately.",
+                          label: "Revoke secret",
+                          danger: true,
+                          run: () => revokeSpaceSecret(app.id, s.id),
+                        })
                       }
-                    }}
+                    >
+                      Revoke
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <p className="mt-2 text-xs text-subtle">Up to two at a time, so you can rotate without downtime.</p>
+        </Section>
+      )}
+
+      <Section title="People who allowed this app" count={d.grants.length}>
+        <Panel>
+          {d.grants.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted">Nobody yet.</p>
+          ) : (
+            <ul className="divide-y divide-rule">
+              {d.grants.map((g) => (
+                <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                  <span className="min-w-0">
+                    <span className="font-mono text-[0.8125rem] text-ink">{g.principalId}</span>
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {g.scopes.map((s) => (
+                        <Badge key={s} mono>
+                          {s}
+                        </Badge>
+                      ))}
+                    </span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirm({
+                        title: `Revoke ${g.principalId}'s grant?`,
+                        body: "They will need to allow the app again before it can act for them.",
+                        label: "Revoke grant",
+                        danger: true,
+                        run: () => revokeAppGrant(app.id, g.id),
+                      })
+                    }
                   >
                     Revoke
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
-        </div>
-      )}
+        </Panel>
+      </Section>
 
-      <div className="border border-rule rounded p-4">
-        <h2 className="text-sm font-semibold text-ink mb-3">People who allowed this app ({d.grants.length})</h2>
-        {d.grants.length === 0 ? (
-          <p className="text-sm text-muted font-mono">Nobody yet.</p>
-        ) : (
-          <ul className="space-y-2 text-sm">
-            {d.grants.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-4">
-                <span>
-                  <span className="font-mono text-ink">{g.principalId}</span>{" "}
-                  <span className="font-mono text-xs text-muted">{g.scopes.join(" ")}</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={btn}
-                  onClick={() => {
-                    if (window.confirm(`Revoke ${g.principalId}'s access? They'll need to allow the app again.`)) {
-                      void act(() => revokeAppGrant(app.id, g.id));
-                    }
-                  }}
-                >
-                  Revoke
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
+      <ConfirmDialog
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm?.title ?? ""}
+        body={confirm?.body}
+        confirmLabel={confirm?.label ?? "Confirm"}
+        danger={confirm?.danger}
+        busy={busy}
+        onConfirm={() => confirm && void act(confirm.run)}
+      />
+    </div>
   );
 }

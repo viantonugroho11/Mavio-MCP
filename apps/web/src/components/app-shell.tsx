@@ -1,126 +1,269 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { fetchMe, logout, type Me } from "@/lib/api";
 import { isSingleUser } from "@/lib/auth-mode";
+import { NAV, crumbs } from "./nav";
+import { CommandPalette } from "./command-palette";
 
-const NAV = [
-  { href: "/", label: "Servers", match: (p: string) => p === "/" || p.startsWith("/servers") },
-  { href: "/playground", label: "Playground", match: (p: string) => p.startsWith("/playground") },
-  { href: "/imports", label: "Add a source", match: (p: string) => p.startsWith("/imports") },
-  { href: "/space", label: "Apps", match: (p: string) => p.startsWith("/space") },
-];
+/** Pages that stand alone: sign-in, and the OAuth consent screen an end user lands on from another app. */
+const BARE = (p: string): boolean => p === "/login" || p.startsWith("/space/consent");
 
-/** The login page stands alone: no navigation until someone is signed in. */
 export function AppShell({ children }: { children: ReactNode }): JSX.Element {
   const pathname = usePathname();
+  const [navOpen, setNavOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => setNavOpen(false), [pathname]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (pathname === "/login") return <>{children}</>;
+  if (BARE(pathname)) {
+    return <main className="min-h-screen bg-ground px-5 py-16">{children}</main>;
+  }
+
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[14rem_1fr]">
-      <Rail pathname={pathname} />
-      <main className="min-w-0 bg-panel px-5 py-8 md:px-10 md:py-10">
-        <div className="max-w-[68rem]">{children}</div>
-      </main>
+    <div className="min-h-screen bg-ground lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded bg-accent px-3 py-2 text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Skip to content
+      </a>
+      <Sidebar pathname={pathname} open={navOpen} onClose={() => setNavOpen(false)} onSearch={() => setPaletteOpen(true)} />
+      <div className="flex min-w-0 flex-col">
+        <TopBar pathname={pathname} onMenu={() => setNavOpen(true)} onSearch={() => setPaletteOpen(true)} />
+        <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[84rem]">{children}</div>
+        </main>
+      </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
 }
 
 function Wordmark(): JSX.Element {
   return (
-    <Link href="/" className="flex items-center gap-2.5 text-white" aria-label="Mavio home">
-      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+    <Link href="/" className="flex items-center gap-2 text-ink" aria-label="Mavio overview">
+      <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
         {/* A patch point: one jack with a cable leaving it. */}
         <circle cx="7" cy="11" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
-        <circle cx="7" cy="11" r="1.75" fill="#5FD4C8" />
-        <path d="M12 11h4.5a3.5 3.5 0 0 0 3.5-3.5V3" fill="none" stroke="#5FD4C8" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="7" cy="11" r="1.75" className="fill-accent" />
+        <path d="M12 11h4.5a3.5 3.5 0 0 0 3.5-3.5V3" fill="none" className="stroke-accent" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      <span className="text-[1.125rem] font-bold tracking-tight">Mavio</span>
+      <span className="text-[0.9375rem] font-bold tracking-tight">Mavio</span>
     </Link>
   );
 }
 
-function Rail({ pathname }: { pathname: string }): JSX.Element {
+function Sidebar({
+  pathname,
+  open,
+  onClose,
+  onSearch,
+}: {
+  pathname: string;
+  open: boolean;
+  onClose: () => void;
+  onSearch: () => void;
+}): JSX.Element {
+  return (
+    <>
+      {open && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} aria-hidden="true" />}
+      <aside
+        aria-label="Sidebar"
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-rule bg-rail transition-transform lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0 ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex h-12 items-center justify-between px-4">
+          <Wordmark />
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-muted hover:text-ink lg:hidden"
+            aria-label="Close navigation"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <WorkspaceLabel />
+
+        <div className="px-3 pb-2">
+          <button
+            type="button"
+            onClick={onSearch}
+            className="flex h-8 w-full items-center gap-2 rounded border border-rule bg-panel px-2.5 text-sm text-subtle transition-colors hover:border-rule-strong hover:text-muted"
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            Jump to…
+            <span className="ml-auto flex gap-0.5">
+              <kbd className="kbd">⌘</kbd>
+              <kbd className="kbd">K</kbd>
+            </span>
+          </button>
+        </div>
+
+        <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 pb-4 scrollbar-thin">
+          {NAV.map((g, gi) => (
+            <Fragment key={g.label ?? gi}>
+              {g.label && <p className="mb-1 mt-4 px-2 text-2xs font-medium text-subtle">{g.label}</p>}
+              <ul className="space-y-px">
+                {g.items.map((item) => {
+                  const active = item.match(pathname);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={`flex h-8 items-center rounded px-2 text-sm transition-colors ${
+                          active ? "bg-raised font-medium text-ink" : "text-muted hover:bg-panel-hover hover:text-ink"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`mr-2.5 h-1.5 w-1.5 rounded-full ${active ? "bg-accent" : "bg-transparent"}`}
+                        />
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Fragment>
+          ))}
+        </nav>
+
+        <Account />
+      </aside>
+    </>
+  );
+}
+
+/** The workspace comes from the signed-in principal. There is no switcher because the API has no workspace list. */
+function WorkspaceLabel(): JSX.Element | null {
+  const me = useMe();
+  const ws = isSingleUser() ? "default" : me?.principal.workspaceId;
+  if (!ws) return null;
+  return (
+    <div className="mx-3 mb-3 flex items-center justify-between rounded border border-rule px-2.5 py-1.5">
+      <span className="text-2xs text-subtle">Workspace</span>
+      <span className="truncate font-mono text-xs text-ink">{ws}</span>
+    </div>
+  );
+}
+
+let meCache: Promise<Me | null> | null = null;
+function useMe(): Me | null {
   const [me, setMe] = useState<Me | null>(null);
-  const [open, setOpen] = useState(false);
-
   useEffect(() => {
-    fetchMe()
-      .then(setMe)
-      .catch(() => setMe(null));
+    if (isSingleUser()) return;
+    meCache ??= fetchMe().catch(() => null);
+    void meCache.then(setMe);
   }, []);
+  return me;
+}
 
-  useEffect(() => setOpen(false), [pathname]);
-
+function Account(): JSX.Element | null {
+  const me = useMe();
   async function signOut(): Promise<void> {
     await logout();
+    meCache = null;
     window.location.href = "/login";
   }
-
-  const who = isSingleUser() ? "Owner" : (me?.displayName ?? me?.email ?? me?.principal.id ?? "");
-
-  return (
-    <aside className="md:sticky md:top-0 md:h-screen bg-rail text-rail-ink flex flex-col">
-      <div className="flex items-center justify-between px-5 h-14 md:h-auto md:pt-6 md:pb-7 border-b md:border-b-0 border-white/10">
-        <Wordmark />
-        <button
-          type="button"
-          className="md:hidden text-sm font-medium text-white px-2 py-1 rounded"
-          aria-expanded={open}
-          aria-controls="primary-nav"
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? "Close" : "Menu"}
-        </button>
+  if (isSingleUser()) {
+    return (
+      <div className="border-t border-rule px-4 py-3 text-xs">
+        <p className="text-ink">Owner</p>
+        <p className="text-subtle">Single-user mode</p>
       </div>
+    );
+  }
+  if (!me) return null;
+  const who = me.displayName ?? me.email ?? me.principal.id;
+  return (
+    <div className="flex items-center justify-between gap-2 border-t border-rule px-4 py-3">
+      <div className="min-w-0 text-xs">
+        <p className="truncate text-ink" title={who}>
+          {who}
+        </p>
+        <p className="truncate text-subtle">{me.principal.type}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="shrink-0 rounded px-2 py-1 text-xs text-muted hover:bg-panel-hover hover:text-ink"
+      >
+        Sign out
+      </button>
+    </div>
+  );
+}
 
-      <nav id="primary-nav" aria-label="Primary" className={`${open ? "block" : "hidden"} md:block px-3 py-3 md:py-0`}>
-        <ul className="space-y-0.5">
-          {NAV.map(({ href, label, match }) => {
-            const active = match(pathname);
+function TopBar({ pathname, onMenu, onSearch }: { pathname: string; onMenu: () => void; onSearch: () => void }): JSX.Element {
+  const trail = crumbs(pathname);
+  return (
+    <div className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-rule bg-ground/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+      <button
+        type="button"
+        onClick={onMenu}
+        className="-ml-1 rounded p-1.5 text-muted hover:bg-panel-hover hover:text-ink lg:hidden"
+        aria-label="Open navigation"
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+      <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+        <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+          {trail.map((c, i) => {
+            const last = i === trail.length - 1;
             return (
-              <li key={href}>
-                <Link
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 px-3 py-2 rounded text-[0.9375rem] ${
-                    active ? "bg-white text-rail font-semibold" : "hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`w-1.5 h-1.5 rounded-full ${active ? "bg-accent" : "bg-rail-ink/50"}`}
-                  />
-                  {label}
-                </Link>
+              <li key={c.href} className="flex min-w-0 items-center gap-1.5">
+                {i > 0 && <span className="text-subtle" aria-hidden="true">/</span>}
+                {last ? (
+                  <span aria-current="page" className="truncate text-ink">
+                    {c.label}
+                  </span>
+                ) : (
+                  <Link href={c.href} className="truncate text-muted hover:text-ink">
+                    {c.label}
+                  </Link>
+                )}
               </li>
             );
           })}
-        </ul>
+        </ol>
       </nav>
-
-      <div className={`${open ? "block" : "hidden"} md:block mt-auto px-5 py-5 md:border-t border-white/10`}>
-        {isSingleUser() ? (
-          <p className="text-sm">
-            Signed in as <span className="text-white font-medium">Owner</span>
-            <span className="block text-xs text-rail-ink/70 mt-0.5">Single-user mode</span>
-          </p>
-        ) : me ? (
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-white font-medium truncate" title={who}>
-              {who}
-            </span>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="text-sm hover:text-white underline-offset-4 hover:underline shrink-0"
-            >
-              Sign out
-            </button>
-          </div>
-        ) : null}
-      </div>
-    </aside>
+      <button
+        type="button"
+        onClick={onSearch}
+        className="rounded p-1.5 text-muted hover:bg-panel-hover hover:text-ink lg:hidden"
+        aria-label="Jump to"
+      >
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+    </div>
   );
 }

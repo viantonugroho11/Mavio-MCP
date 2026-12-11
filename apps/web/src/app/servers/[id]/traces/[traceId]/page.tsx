@@ -1,153 +1,131 @@
+"use client";
+
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { getTrace, type TraceRecord } from "@/lib/api";
-import { notFound } from "next/navigation";
+import { useAsync } from "@/lib/use-async";
+import { FAIL_STAGE_LABEL, dateTime } from "@/lib/format";
+import { Badge, CodeBlock, ErrorNote, Loading, Meta, Panel, Section } from "@/components/ui";
 import { ReplayButton } from "./replay-button";
 
-export const dynamic = "force-dynamic";
+export default function TraceDetailPage(): JSX.Element {
+  const { id, traceId } = useParams<{ id: string; traceId: string }>();
+  const { data: trace, error, loading, reload } = useAsync(() => getTrace(traceId), [traceId]);
 
-const STAGE_LABELS: Record<string, string> = {
-  transform_request: "Transform ↑",
-  backend: "Backend",
-  transform_response: "Transform ↓",
-  schema_validate: "Schema Validate",
-};
-
-function CodeBlock({ value }: { value: unknown }): JSX.Element {
-  return (
-    <pre className="text-xs font-mono bg-panel border border-rule rounded p-3 overflow-x-auto whitespace-pre-wrap break-all max-h-64">
-      {JSON.stringify(value, null, 2)}
-    </pre>
-  );
-}
-
-function HopTimeline({ trace }: { trace: TraceRecord }): JSX.Element {
-  const hops = trace.hops ?? [];
-  if (hops.length === 0) {
+  if (loading && !trace) return <Loading label="Loading trace" />;
+  if (error || !trace) {
     return (
-      <div className="text-xs text-muted font-mono">
-        hop timeline not captured (error before dispatch)
+      <div className="space-y-4">
+        <ErrorNote onRetry={() => void reload()}>{error ?? "Trace not found."}</ErrorNote>
+        <Link href={`/servers/${encodeURIComponent(id)}/traces`} className="text-sm text-accent hover:underline">
+          Back to traces
+        </Link>
       </div>
     );
   }
+
+  const fail = trace.failStage;
   return (
-    <div className="flex gap-2 items-center flex-wrap">
-      {hops.map((hop, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <div className={`text-xs font-mono px-2 py-1 rounded border ${hop.outcome === "error" ? "border-red-400 text-red-600 bg-red-50 dark:bg-red-950/20" : "border-emerald-400 text-emerald-700 bg-emerald-50 dark:bg-emerald-950/20"}`}>
-            <div>{hop.stage}</div>
-            <div className="text-muted">{hop.durationMs}ms</div>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-xl font-semibold tracking-tight">{trace.toolName}</h1>
+            {fail ? <Badge tone="danger">Failed: {FAIL_STAGE_LABEL[fail] ?? fail}</Badge> : <Badge tone="success">OK</Badge>}
           </div>
-          {i < hops.length - 1 && <span className="text-muted text-xs">→</span>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export default async function TraceDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string; traceId: string }>;
-}): Promise<JSX.Element> {
-  const { id, traceId } = await params;
-  let trace: TraceRecord;
-  try {
-    trace = await getTrace(traceId);
-  } catch {
-    notFound();
-  }
-
-  const failStage = trace.failStage;
-
-  return (
-    <section className="space-y-6">
-      <div className="flex items-baseline justify-between">
-        <Link
-          href={`/servers/${encodeURIComponent(id)}/traces`}
-          className="text-sm font-semibold text-ink hover:text-ink"
-        >
-          Traces
-        </Link>
-        <ReplayButton traceId={traceId} />
-      </div>
-
-      <div>
-        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">{trace.toolName}</h1>
-        <div className="mt-1 flex flex-wrap gap-3 text-xs font-mono text-muted">
-          <span>{trace.serverId}</span>
-          <span>·</span>
-          <span>{new Date(trace.timestamp).toISOString()}</span>
-          <span>·</span>
-          <span>{trace.latencyMs}ms</span>
-          {trace.principalId && <><span>·</span><span>{trace.principalId}</span></>}
-          {trace.nodeId && <><span>·</span><span>node:{trace.nodeId}</span></>}
-        </div>
-      </div>
-
-      {failStage && (
-        <div className="border border-red-300 bg-red-50 dark:bg-red-950/20 px-4 py-3 rounded">
-          <p className="text-sm font-mono text-red-700 dark:text-red-400">
-            Failed at: <strong>{STAGE_LABELS[failStage] ?? failStage}</strong>
+          <p className="mt-1 text-sm text-muted">
+            <Link href={`/servers/${encodeURIComponent(trace.serverId)}`} className="font-mono hover:text-ink">
+              {trace.serverId}
+            </Link>{" "}
+            · {dateTime(trace.timestamp)} · <span className="tabular">{trace.latencyMs} ms</span>
           </p>
         </div>
-      )}
+        <ReplayButton traceId={traceId} />
+      </header>
 
-      {/* Hop timeline */}
-      <div>
-        <h2 className="font-mono text-sm font-semibold text-ink mb-2">Hop Timeline</h2>
-        <HopTimeline trace={trace} />
-      </div>
+      <Panel className="p-5">
+        <Meta
+          items={[
+            ["Trace id", <span key="t" className="break-all font-mono text-xs">{trace.id}</span>],
+            ["Principal", <span key="p" className="font-mono text-xs">{trace.principalId ?? "anonymous"}</span>],
+            ["Workspace", <span key="w" className="font-mono text-xs">{trace.workspaceId}</span>],
+            !!trace.nodeId && ["Node", <span key="n" className="font-mono text-xs">{trace.nodeId}</span>],
+          ]}
+        />
+      </Panel>
 
-      {/* Four-hop panels */}
-      <div className="grid gap-6">
-        <HopPanel
-          title="Client Request"
-          highlight={failStage === "transform_request"}
-          data={trace.clientRequest}
-        />
-        <HopPanel
-          title="Backend Request (post-transform)"
-          highlight={failStage === "transform_request"}
-          data={trace.backendRequest}
-        />
-        <HopPanel
-          title="Backend Response"
-          highlight={failStage === "backend" || failStage === "transform_response"}
-          data={trace.backendResponse}
-        />
-        <HopPanel
-          title="Client Response"
-          highlight={failStage === "schema_validate"}
-          data={trace.clientResponse}
-        />
-      </div>
+      <Section title="Timeline">
+        <Timeline trace={trace} />
+      </Section>
+
+      <Section title="Payloads at each hop">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Hop title="1. Client request" failed={fail === "transform_request"} data={trace.clientRequest} />
+          <Hop title="2. Backend request (after transform)" failed={fail === "transform_request"} data={trace.backendRequest} />
+          <Hop title="3. Backend response" failed={fail === "backend" || fail === "transform_response"} data={trace.backendResponse} />
+          <Hop title="4. Client response" failed={fail === "schema_validate"} data={trace.clientResponse} />
+        </div>
+      </Section>
 
       {trace.schemaDiff && (
-        <div>
-          <h2 className="font-mono text-sm font-semibold text-ink mb-2">Schema Drift</h2>
-          <CodeBlock value={trace.schemaDiff} />
-        </div>
+        <Section title="Schema drift">
+          <CodeBlock value={trace.schemaDiff} title="Response did not match the declared output schema" tone="danger" />
+        </Section>
       )}
-    </section>
+    </div>
   );
 }
 
-function HopPanel({
-  title,
-  highlight,
-  data,
-}: {
-  title: string;
-  highlight: boolean;
-  data: unknown;
-}): JSX.Element {
+function Hop({ title, failed, data }: { title: string; failed: boolean; data: unknown }): JSX.Element {
   return (
-    <div className={`border rounded p-4 ${highlight ? "border-red-400" : "border-rule"}`}>
-      <h3 className={`font-mono text-xs mb-2 ${highlight ? "text-red-600" : "text-muted"}`}>
-        {title}
-        {highlight && <span className="ml-2 text-red-500">← failed here</span>}
-      </h3>
-      <CodeBlock value={data} />
-    </div>
+    <CodeBlock
+      value={data}
+      title={
+        <>
+          {title}
+          {failed && <span className="ml-2 font-medium">failed here</span>}
+        </>
+      }
+      tone={failed ? "danger" : undefined}
+      maxHeight="max-h-72"
+    />
+  );
+}
+
+/** Waterfall: each hop's bar starts at its offset from the first hop and is as wide as its duration. */
+function Timeline({ trace }: { trace: TraceRecord }): JSX.Element {
+  const hops = trace.hops ?? [];
+  if (hops.length === 0) {
+    return <p className="text-sm text-muted">No hop timings: the call failed before it was dispatched.</p>;
+  }
+  const t0 = Math.min(...hops.map((h) => new Date(h.startedAt).getTime()));
+  const end = Math.max(...hops.map((h) => new Date(h.startedAt).getTime() + h.durationMs), t0 + 1);
+  const span = end - t0;
+  return (
+    <Panel className="p-4">
+      <ol className="space-y-2">
+        {hops.map((h, i) => {
+          const start = new Date(h.startedAt).getTime() - t0;
+          const left = (start / span) * 100;
+          const width = Math.max((h.durationMs / span) * 100, 0.75);
+          const err = h.outcome === "error";
+          return (
+            <li key={i} className="grid grid-cols-[9rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-xs">
+              <span className={`truncate font-mono ${err ? "text-danger" : "text-ink"}`}>{h.stage}</span>
+              <span className="relative h-2 rounded-sm bg-raised" aria-hidden="true">
+                <span
+                  className={`absolute inset-y-0 rounded-sm ${err ? "bg-danger" : "bg-accent"}`}
+                  style={{ left: `${left}%`, width: `${width}%` }}
+                />
+              </span>
+              <span className="tabular text-right font-mono text-muted">
+                {h.durationMs} ms<span className="sr-only">, {h.outcome}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-3 text-right text-2xs text-subtle tabular">0 to {span} ms</p>
+    </Panel>
   );
 }

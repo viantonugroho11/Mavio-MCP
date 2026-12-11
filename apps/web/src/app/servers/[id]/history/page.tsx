@@ -1,131 +1,132 @@
 "use client";
-import Link from "next/link";
-import { use, useEffect, useState } from "react";
-import { diffSnapshots, listSnapshots, type CapabilityDiff, type Snapshot } from "@/lib/api";
 
-export default function SnapshotHistory({ params }: { params: Promise<{ id: string }> }): JSX.Element {
-  const { id } = use(params);
-  const [snaps, setSnaps] = useState<Snapshot[]>([]);
-  const [a, setA] = useState<string>("");
-  const [b, setB] = useState<string>("");
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { diffSnapshots, listSnapshots, type CapabilityDiff, type Snapshot } from "@/lib/api";
+import { describeError, useAsync } from "@/lib/use-async";
+import { dateTime } from "@/lib/format";
+import { Button, ButtonLink, Empty, ErrorNote, Field, Loading, PageHeader, Panel } from "@/components/ui";
+
+export default function CapabilityHistoryPage(): JSX.Element {
+  const { id } = useParams<{ id: string }>();
+  const snaps = useAsync(() => listSnapshots(id), [id]);
+  const [a, setA] = useState("");
+  const [b, setB] = useState("");
   const [diff, setDiff] = useState<CapabilityDiff | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    listSnapshots(id).then(setSnaps).catch((e) => setError(String(e)));
-  }, [id]);
+  const list = snaps.data ?? [];
 
+  // Default: compare the previous snapshot (A, before) with the latest (B, after).
   useEffect(() => {
-    if (snaps.length >= 2) {
-      setA(snaps[0]?.id ?? "");
-      setB(snaps[1]?.id ?? "");
+    if (list.length >= 2) {
+      setB(list[0]!.id);
+      setA(list[1]!.id);
     }
-  }, [snaps]);
+  }, [list]);
 
   const compare = async (): Promise<void> => {
     if (!a || !b) return;
+    setBusy(true);
     setError(null);
     try {
       setDiff(await diffSnapshots(id, a, b));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <section>
-      <Link
-        href={`/servers/${encodeURIComponent(id)}`}
-        className="text-sm font-semibold text-ink hover:text-ink"
-      >
-        Server
-      </Link>
-      <h1 className="text-[2rem] leading-tight font-bold tracking-tight mt-4">Capability history · {id}</h1>
+    <div>
+      <PageHeader
+        title="Capability history"
+        meta={<span className="font-mono">{id}</span>}
+        description="Mavio snapshots a server's tools each time it reads them. Compare two snapshots to see what changed."
+        actions={<ButtonLink href={`/servers/${encodeURIComponent(id)}`}>Server</ButtonLink>}
+      />
 
-      {error && <div className="mt-4 border border-rule bg-panel px-4 py-3 text-sm font-mono text-muted">{error}</div>}
-
-      <div className="grid grid-cols-2 gap-4 mt-6">
-        <SnapshotSelect label="A (before)" value={a} setValue={setA} snaps={snaps} />
-        <SnapshotSelect label="B (after)" value={b} setValue={setB} snaps={snaps} />
-      </div>
-
-      <button
-        onClick={compare}
-        disabled={!a || !b}
-        className="mt-4 bg-accent text-white px-4 py-2 text-sm disabled:opacity-40"
-      >
-        Diff
-      </button>
-
-      {diff && (
-        <div className="mt-8 grid grid-cols-3 gap-4">
-          <DiffColumn title="Added" tone="emerald" items={diff.added} />
-          <DiffColumn title="Changed" tone="amber" items={diff.changed} />
-          <DiffColumn title="Removed" tone="rose" items={diff.removed} />
-        </div>
+      {snaps.loading && <Loading label="Loading snapshots" />}
+      {snaps.error && <ErrorNote onRetry={() => void snaps.reload()}>{snaps.error}</ErrorNote>}
+      {snaps.data && list.length < 2 && (
+        <Empty title={list.length === 0 ? "No snapshots yet" : "Only one snapshot"}>
+          A comparison needs at least two snapshots. A new one is taken when the server&apos;s capabilities change.
+        </Empty>
       )}
 
-      {diff && (
-        <p className="mt-4 text-sm text-muted font-mono">unchanged: {diff.unchanged}</p>
+      {list.length >= 2 && (
+        <>
+          <Panel className="grid items-end gap-4 p-4 sm:grid-cols-[1fr_1fr_auto]">
+            <SnapshotSelect label="Before" value={a} onChange={setA} snaps={list} />
+            <SnapshotSelect label="After" value={b} onChange={setB} snaps={list} />
+            <Button variant="primary" onClick={() => void compare()} disabled={!a || !b || a === b} loading={busy}>
+              Compare
+            </Button>
+          </Panel>
+          {a && a === b && <p className="mt-2 text-xs text-warning">Choose two different snapshots.</p>}
+          {error && (
+            <div className="mt-4">
+              <ErrorNote>{error}</ErrorNote>
+            </div>
+          )}
+
+          {diff && (
+            <div className="mt-6">
+              <div className="grid gap-4 md:grid-cols-3">
+                <DiffColumn title="Added" tone="text-success" items={diff.added} />
+                <DiffColumn title="Changed" tone="text-warning" items={diff.changed} />
+                <DiffColumn title="Removed" tone="text-danger" items={diff.removed} />
+              </div>
+              <p className="mt-3 text-sm text-muted tabular">{diff.unchanged} tools unchanged.</p>
+            </div>
+          )}
+        </>
       )}
-    </section>
+    </div>
   );
 }
 
 function SnapshotSelect({
   label,
   value,
-  setValue,
+  onChange,
   snaps,
 }: {
   label: string;
   value: string;
-  setValue: (v: string) => void;
+  onChange: (v: string) => void;
   snaps: Snapshot[];
 }): JSX.Element {
   return (
-    <label className="block">
-      <span className="block text-sm font-semibold text-ink mb-1">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        className="w-full border border-rule bg-ground px-3 py-2 font-mono text-sm"
-      >
-        <option value="">— choose —</option>
+    <Field label={label}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="field-mono">
+        <option value="">Choose a snapshot</option>
         {snaps.map((s) => (
           <option key={s.id} value={s.id}>
-            {new Date(s.takenAt).toISOString()} · {s.version}
+            {dateTime(s.takenAt)} · {s.version} · {s.capabilities.tools?.length ?? 0} tools
           </option>
         ))}
       </select>
-    </label>
+    </Field>
   );
 }
 
-function DiffColumn({
-  title,
-  tone,
-  items,
-}: {
-  title: string;
-  tone: "emerald" | "amber" | "rose";
-  items: Array<{ name: string }>;
-}): JSX.Element {
-  const color =
-    tone === "emerald" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : "text-rose-700";
+function DiffColumn({ title, tone, items }: { title: string; tone: string; items: Array<{ name: string }> }): JSX.Element {
   return (
-    <div>
-      <h3 className={`font-mono text-xs ${color} mb-2`}>
-        {title} ({items.length})
+    <Panel>
+      <h3 className={`border-b border-rule px-4 py-2 text-xs font-semibold ${tone}`}>
+        {title} <span className="tabular font-normal text-subtle">{items.length}</span>
       </h3>
-      <ul className="border border-rule bg-panel divide-y divide-rule">
-        {items.length === 0 && <li className="px-3 py-2 text-xs text-muted font-mono">none</li>}
+      <ul className="divide-y divide-rule">
+        {items.length === 0 && <li className="px-4 py-2 text-xs text-muted">None</li>}
         {items.map((i) => (
-          <li key={i.name} className="px-3 py-2 text-xs font-mono">
+          <li key={i.name} className="px-4 py-2 font-mono text-xs">
             {i.name}
           </li>
         ))}
       </ul>
-    </div>
+    </Panel>
   );
 }

@@ -1,85 +1,92 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { describeScope, listMyGrants, revokeMyGrant, type MyGrant } from "@/lib/space-api";
+import { describeError, useAsync } from "@/lib/use-async";
+import { dateTime } from "@/lib/format";
+import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from "@/components/ui";
 
-/** "My apps": apps the signed-in user has allowed to act for them. */
-export default function MyAppsPage(): JSX.Element {
-  const [grants, setGrants] = useState<MyGrant[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+/** Apps the signed-in user has allowed to act for them. */
+export default function MyGrantsPage(): JSX.Element {
+  const { data, error, loading, reload } = useAsync(async () => (await listMyGrants()).grants, []);
+  const [target, setTarget] = useState<MyGrant | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const refresh = async (): Promise<void> => {
+  async function revoke(): Promise<void> {
+    if (!target) return;
+    setBusy(true);
+    setActionError(null);
     try {
-      setGrants((await listMyGrants()).grants);
+      await revokeMyGrant(target.id);
+      setTarget(null);
+      await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  async function revoke(g: MyGrant): Promise<void> {
-    if (!window.confirm(`Remove access for ${g.app?.name ?? "this app"}? It will stop working until you allow it again.`)) return;
-    setBusy(g.id);
-    setError(null);
-    try {
-      await revokeMyGrant(g.id);
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setActionError(describeError(e));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
+  const grants = data ?? [];
+
   return (
-    <section>
-      <div className="flex items-baseline justify-between mb-6">
-        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">My apps</h1>
-        <Link href="/space/apps" className="text-sm text-accent hover:underline">
-          Manage apps you build
-        </Link>
-      </div>
-      <p className="text-sm text-muted mb-6">Apps you allowed to use Mavio tools on your behalf.</p>
-      {error && <p className="mb-4 text-sm text-rose-700 font-mono">{error}</p>}
-      {grants === null ? (
-        <p className="text-sm text-muted font-mono">Loading…</p>
-      ) : grants.length === 0 ? (
-        <p className="text-sm text-muted font-mono">You haven’t allowed any apps yet.</p>
-      ) : (
-        <ul className="space-y-3">
+    <div>
+      <PageHeader
+        title="My grants"
+        description="Apps you allowed to use Mavio tools on your behalf. Remove access at any time."
+        actions={
+          <Link href="/space/apps" className="text-sm text-muted hover:text-ink">
+            Apps you build
+          </Link>
+        }
+      />
+      {actionError && (
+        <div className="mb-4">
+          <ErrorNote>{actionError}</ErrorNote>
+        </div>
+      )}
+      {error && <ErrorNote onRetry={() => void reload()}>{error}</ErrorNote>}
+      {loading && !data && <Loading label="Loading grants" />}
+      {data && grants.length === 0 && <Empty title="You have not allowed any apps">When an app asks for access and you allow it, it shows up here.</Empty>}
+
+      {grants.length > 0 && (
+        <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-panel">
           {grants.map((g) => (
-            <li key={g.id} className="border border-rule rounded p-4 flex items-start justify-between gap-4">
-              <div>
-                <p className="font-medium text-ink">
+            <li key={g.id} className="flex flex-wrap items-start justify-between gap-4 px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-medium text-ink">
                   {g.app?.name ?? g.appId}
-                  {g.app?.status === "suspended" && (
-                    <span className="ml-2 text-xs text-rose-700">suspended</span>
-                  )}
+                  {g.app?.status === "suspended" && <Badge tone="warning">Suspended by admin</Badge>}
                 </p>
-                <p className="text-xs text-muted font-mono mb-2">Allowed {new Date(g.grantedAt).toLocaleString()}</p>
-                <ul className="text-sm text-muted space-y-0.5">
+                <p className="mt-0.5 text-xs text-muted">Allowed {dateTime(g.grantedAt)}</p>
+                <ul className="mt-2 space-y-0.5 text-sm">
                   {g.scopes.map((s) => (
-                    <li key={s}>{describeScope(s)}</li>
+                    <li key={s} className={s === "effect:destructive" ? "text-danger" : "text-muted"}>
+                      {describeScope(s)}
+                    </li>
                   ))}
                 </ul>
               </div>
-              <button
-                type="button"
-                disabled={busy === g.id}
-                onClick={() => void revoke(g)}
-                className="border border-rule px-3 py-1 rounded text-xs text-ink hover:border-rose-400 hover:text-rose-700 disabled:opacity-40 shrink-0"
-              >
+              <Button variant="danger" size="sm" onClick={() => setTarget(g)}>
                 Remove access
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
       )}
-    </section>
+
+      <ConfirmDialog
+        open={target !== null}
+        onClose={() => setTarget(null)}
+        title={`Remove access for ${target?.app?.name ?? "this app"}?`}
+        body="It stops working for you until you allow it again."
+        confirmLabel="Remove access"
+        danger
+        busy={busy}
+        onConfirm={() => void revoke()}
+      />
+    </div>
   );
 }
