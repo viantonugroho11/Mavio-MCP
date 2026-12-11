@@ -50,7 +50,7 @@ describe("validateCallMessage", () => {
   it("accepts a declared call with plain args", () => {
     const m = validateCallMessage(good, declared);
     expect(m.integration).toBe("github");
-    expect(m.confirmed).toBe(false);
+    expect("confirmed" in m).toBe(false);
   });
 
   it("refuses an undeclared tool", () => {
@@ -69,7 +69,7 @@ describe("validateCallMessage", () => {
     expect(refusedCode(() => validateCallMessage({ ...good, type: "exec" }, declared))).toBe("BAD_MESSAGE");
     expect(refusedCode(() => validateCallMessage({ ...good, args: [] }, declared))).toBe("BAD_MESSAGE");
     expect(refusedCode(() => validateCallMessage({ ...good, id: "" }, declared))).toBe("BAD_MESSAGE");
-    expect(refusedCode(() => validateCallMessage({ ...good, confirmed: "yes" }, declared))).toBe("BAD_MESSAGE");
+    expect(refusedCode(() => validateCallMessage({ ...good, confirmed: true }, declared))).toBe("BAD_MESSAGE");
   });
 });
 
@@ -117,9 +117,10 @@ describe("CallRateLimiter", () => {
 describe("BRIDGE_SDK_JS", () => {
   it("parses as JavaScript and exposes the documented surface", () => {
     expect(() => new Function(BRIDGE_SDK_JS)).not.toThrow();
-    for (const name of ["call", "confirmedCall", "route", "openLink"]) {
+    for (const name of ["call", "route", "openLink"]) {
       expect(BRIDGE_SDK_JS).toContain(`${name}:`);
     }
     expect(BRIDGE_SDK_JS).toContain("event.source !== window.parent");
+    expect(BRIDGE_SDK_JS).not.toContain("confirmed");
   });
 });

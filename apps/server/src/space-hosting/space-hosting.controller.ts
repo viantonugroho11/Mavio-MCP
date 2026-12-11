@@ -3,6 +3,8 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpException,
+  HttpStatus,
   Inject,
   NotFoundException,
   Param,
@@ -28,6 +30,10 @@ import { BUNDLE_LIMITS, BundleRejected } from "./bundle-check.js";
 import { extractBundle } from "./extract.js";
 import { buildSigSegment, bundleHeaders, resolveBundlePath, verifySigSegment } from "./serve.js";
 import { BRIDGE_SDK_JS } from "./sdk.js";
+import { decideCall, normalizeEffect } from "./approval.js";
+import { BridgeRefused, CallRateLimiter, validateCallMessage } from "./bridge.js";
+import { readManifest } from "./manifest.js";
+import { RouterService } from "../router.service.js";
 
 /**
  * ADR-034 hosting routes. Disabled unless MAVIO_SPACE_HOSTING_ENABLED=true, and
@@ -114,7 +120,10 @@ export class SpaceHostingController {
     @Inject(SPACE_REPO) private readonly space: SpaceRepository,
     @Inject(POLICY_ENGINE) private readonly policy: PolicyEngine,
     private readonly audit: AuditService,
+    private readonly router: RouterService,
   ) {}
+
+  private readonly limiter = new CallRateLimiter();
 
   /** Uploads a tar bundle as a new, inactive version. Body is the raw archive. */
   @Post("api/space/apps/:id/bundle")
@@ -132,7 +141,9 @@ export class SpaceHostingController {
     let extracted;
     try {
       extracted = await extractBundle(archive, staging);
+      await readManifest(staging);
     } catch (err) {
+      await rm(staging, { recursive: true, force: true });
       if (err instanceof BundleRejected) throw new BadRequestException(`${err.code}: ${err.message}`);
       throw err;
     }
@@ -206,6 +217,64 @@ export class SpaceHostingController {
     return { tool, mode: body.mode };
   }
 
+  /**
+   * Executes one tool call for the portal host. The page never reaches this
+   * route: the portal's bridge handler forwards validated page messages here
+   * with the viewer's session, and sets `confirmed` only after the viewer
+   * confirms in the portal dialog.
+   */
+  @Post("api/space/apps/:id/call")
+  @UseGuards(ApiKeyGuard)
+  async call(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
+    assertEnabled();
+    const p = principalOf(req);
+    const app = await this.loadInWorkspace(id, p);
+    if (app.status !== "active") throw new NotFoundException(`space app ${id}`);
+    const bundle = await this.space.activeBundle(app.id);
+    if (!bundle) throw new NotFoundException("no active bundle");
+
+    const dir = path.join(hostingDir(), app.id, String(bundle.version));
+    const manifest = await readManifest(dir).catch(() => {
+      throw new HttpException("active bundle has no valid manifest", HttpStatus.CONFLICT);
+    });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    let msg;
+    try {
+      msg = validateCallMessage(
+        { type: "call", id: body.id, integration: body.integration, tool: body.tool, args: body.args },
+        new Set(manifest.tools),
+      );
+    } catch (err) {
+      if (err instanceof BridgeRefused) throw new BadRequestException({ code: err.code, message: err.message });
+      throw err;
+    }
+    const confirmed = body.confirmed === true;
+
+    try {
+      this.limiter.take(`${p.id}:${app.id}`);
+    } catch (err) {
+      if (err instanceof BridgeRefused) throw new HttpException({ code: err.code, message: err.message }, 429);
+      throw err;
+    }
+
+    const fqName = `${msg.integration}.${msg.tool}`;
+    const visible = await this.router.listVisibleTools(p, { server: msg.integration });
+    const entry = visible.find((v) => v.name === fqName);
+    if (!entry) throw new ForbiddenException(`tool not available to you: ${fqName}`);
+
+    const storedMode = (await this.space.listToolApprovals(app.id))[fqName];
+    const decision = decideCall({ effect: normalizeEffect(entry.effect), storedMode, confirmed });
+    if (decision.outcome === "confirm") {
+      throw new HttpException({ code: "CONFIRMATION_REQUIRED", message: `confirm ${fqName} to run it` }, 428);
+    }
+
+    const frame = await this.router.invokeAndReturn(fqName, msg.args, p);
+    const failed = frame.error !== undefined;
+    this.log(p, "space.tool.call", app.id, { tool: fqName, outcome: failed ? "error" : "ok" });
+    if (failed) return { id: msg.id, ok: false, error: { code: frame.error!.code, message: frame.error!.message } };
+    return { id: msg.id, ok: true, result: frame.result };
+  }
+
   /** Bridge SDK for hosted pages. Static, carries no credentials. */
   @Get("s/_sdk/mavio.js")
   sdk(@Res() res: Response): void {
@@ -249,6 +318,17 @@ export class SpaceHostingController {
     res.setHeader("Content-Type", contentTypeFor(file));
     res.setHeader("Content-Length", String(statSync(file).size));
     createReadStream(file).pipe(res);
+  }
+
+  private async loadInWorkspace(id: string, p: Principal): Promise<SpaceApp> {
+    let app: SpaceApp;
+    try {
+      app = await this.space.getApp(id);
+    } catch {
+      throw new NotFoundException(`space app ${id}`);
+    }
+    if (app.workspaceId !== p.workspaceId) throw new NotFoundException(`space app ${id}`);
+    return app;
   }
 
   private async loadManaged(id: string, p: Principal): Promise<SpaceApp> {

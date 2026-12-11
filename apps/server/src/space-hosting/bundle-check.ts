@@ -49,7 +49,9 @@ export type BundleRejectCode =
   | "ENTRY_TOO_LARGE"
   | "BUNDLE_TOO_LARGE"
   | "ZIP_BOMB"
-  | "NO_INDEX";
+  | "NO_INDEX"
+  | "NO_MANIFEST"
+  | "BAD_MANIFEST";
 
 /**
  * Normalizes an archive path to a bundle-relative POSIX path, or throws. Rejects

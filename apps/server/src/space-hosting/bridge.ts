@@ -27,7 +27,6 @@ export interface CallMessage {
   integration: string;
   tool: string;
   args: Record<string, unknown>;
-  confirmed?: boolean;
 }
 
 const MAX_ARGS_DEPTH = 20;
@@ -66,8 +65,9 @@ export function validateCallMessage(raw: unknown, declared: ReadonlySet<string>)
   if (containsVaultReference(m.args)) {
     throw new BridgeRefused("VAULT_REFERENCE", "vault references are refused in Space arguments");
   }
-  if (m.confirmed !== undefined && typeof m.confirmed !== "boolean") {
-    throw new BridgeRefused("BAD_MESSAGE", "confirmed must be a boolean");
+  // Confirmation is a person's click in the portal, never a page field.
+  if ("confirmed" in m) {
+    throw new BridgeRefused("BAD_MESSAGE", "confirmed is set by the host, not the page");
   }
   return {
     type: "call",
@@ -75,7 +75,6 @@ export function validateCallMessage(raw: unknown, declared: ReadonlySet<string>)
     integration: m.integration,
     tool: m.tool,
     args: m.args as Record<string, unknown>,
-    confirmed: m.confirmed === true,
   };
 }
 

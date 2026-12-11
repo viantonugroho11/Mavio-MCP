@@ -35,9 +35,6 @@ export const BRIDGE_SDK_JS = `(function () {
     call: function (integration, tool, args) {
       return send({ type: "call", integration: String(integration), tool: String(tool), args: args || {} });
     },
-    confirmedCall: function (integration, tool, args) {
-      return send({ type: "call", integration: String(integration), tool: String(tool), args: args || {}, confirmed: true });
-    },
     route: function (path) {
       return send({ type: "route", path: String(path) });
     },
