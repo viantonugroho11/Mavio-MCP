@@ -4,6 +4,33 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-11
+
+### Added — Built-in tools for Files, Jots, Spaces and Browser
+- Files: `mavio_files_list`, `mavio_files_stat`, `mavio_files_read`,
+  `mavio_files_write`, `mavio_files_delete`. Paths stay inside the configured root;
+  deleting a folder is refused.
+- Jots and Spaces: `mavio_deploy_*`, `mavio_update_*`, `mavio_list_*`,
+  `mavio_list_*_files`, `mavio_delete_*` for each. A site must include `index.html`.
+- Public static serving at `/j/<name>/` and `/s/<name>/`, enabled per config
+  block. No auth is applied to either route.
+- Browser (fetch-only): `mavio_browser_navigate`, `mavio_browser_read_text`,
+  `mavio_browser_tabs`. Hosts must be on `builtin.browser.allowHosts`. No JavaScript
+  runs, and tabs are held in process memory (max 20).
+- Config keys: `builtin.tools.files`, `builtin.tools.jots`, `builtin.tools.spaces`,
+  `builtin.tools.browser`.
+
+### Added — Default MCP servers
+- `mavio.config.example.yaml` ships github, bitbucket and grafana entries.
+  Credentials come from `${VAR}` env references. Entries register as pending until
+  approved.
+
+### Known gaps
+- Browser tools do not render JavaScript. Single-page apps return an empty shell.
+- `mavio_files_presign` is not implemented.
+- Vault is not implemented.
+- The `/j` and `/s` routes have not been exercised against a running server.
+
 ## [1.8.0] — 2026-12-11
 
 ### Added — Space app hosting (ADR-034, slices 1–5)
