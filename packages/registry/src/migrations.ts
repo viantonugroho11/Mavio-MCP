@@ -443,6 +443,47 @@ async function applyAll(db: Kysely<any>): Promise<void> {
     );
   `.execute(db);
 
+  // ADR-034 slice 5: visibility + delegation on Space apps
+  await sql`
+    ALTER TABLE space_apps
+      ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'private'
+        CHECK (visibility IN ('private', 'org', 'users'));
+  `.execute(db);
+
+  await sql`
+    ALTER TABLE space_apps
+      ADD COLUMN IF NOT EXISTS delegated boolean NOT NULL DEFAULT false;
+  `.execute(db);
+
+  // ADR-034 slice 5: email allow-list for visibility = 'users'
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_shares (
+      app_id     uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      email      text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (app_id, email)
+    );
+  `.execute(db);
+
+  // ADR-034 slice 5: viewer access requests, decided by an approver
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_access_requests (
+      id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      app_id                 uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      requester_principal_id text NOT NULL,
+      requester_email        text NOT NULL,
+      status                 text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      decided_by             text,
+      created_at             timestamptz NOT NULL DEFAULT now(),
+      decided_at             timestamptz
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS space_access_requests_pending_uq
+      ON space_access_requests (app_id, requester_principal_id) WHERE status = 'pending';
+  `.execute(db);
+
   // ADR-030 item 3: OAuth authorization codes + rotating refresh tokens
   await sql`
     CREATE TABLE IF NOT EXISTS space_auth_codes (

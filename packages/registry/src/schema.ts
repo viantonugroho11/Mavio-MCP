@@ -185,8 +185,29 @@ export interface SpaceAppsTable {
   allowed_scopes: string[];
   status: string;
   requires_approval: Generated<boolean>;
+  visibility: Generated<string>;
+  delegated: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+/** ADR-034 slice 5: emails allowed to view a `users`-visibility app. */
+export interface SpaceSharesTable {
+  app_id: string;
+  email: string;
+  created_at: Generated<Date>;
+}
+
+/** ADR-034 slice 5: pending/decided requests for viewer access. */
+export interface SpaceAccessRequestsTable {
+  id: Generated<string>;
+  app_id: string;
+  requester_principal_id: string;
+  requester_email: string;
+  status: Generated<string>;
+  decided_by: string | null;
+  created_at: Generated<Date>;
+  decided_at: Date | null;
 }
 
 /** ADR-034 item: per-tool approval mode set by an owner or approver. */
@@ -275,6 +296,8 @@ export interface Database {
   invocation_traces: InvocationTracesTable;
   space_apps: SpaceAppsTable;
   space_app_bundles: SpaceAppBundlesTable;
+  space_shares: SpaceSharesTable;
+  space_access_requests: SpaceAccessRequestsTable;
   space_tool_approvals: SpaceToolApprovalsTable;
   space_app_secrets: SpaceAppSecretsTable;
   space_grants: SpaceGrantsTable;
