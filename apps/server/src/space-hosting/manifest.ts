@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { BundleRejected } from "./bundle-check.js";
+import { parseActions, type ActionSpec } from "./actions.js";
 
 /**
  * ADR-034 manifest: `manifest.json` at the bundle root. Declares the tools the
@@ -13,6 +14,7 @@ const TOOL_REF = /^[a-z0-9_-]+\.[A-Za-z0-9_.-]+$/;
 
 export interface Manifest {
   tools: string[];
+  actions: ActionSpec[];
 }
 
 export function parseManifest(text: string): Manifest {
@@ -35,7 +37,14 @@ export function parseManifest(text: string): Manifest {
   for (const t of tools as string[]) {
     if (!TOOL_REF.test(t)) throw new BundleRejected("BAD_MANIFEST", `invalid tool reference: ${t}`);
   }
-  return { tools: [...new Set(tools as string[])] };
+  const uniqueTools = [...new Set(tools as string[])];
+  const actions = parseActions((raw as { actions?: unknown }).actions ?? []);
+  for (const a of actions) {
+    if (!uniqueTools.includes(a.tool)) {
+      throw new BundleRejected("BAD_MANIFEST", `action ${a.name} uses undeclared tool ${a.tool}`);
+    }
+  }
+  return { tools: uniqueTools, actions };
 }
 
 /** Reads and validates the manifest of an extracted bundle directory. */

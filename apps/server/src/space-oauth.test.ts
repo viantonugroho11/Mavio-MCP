@@ -37,7 +37,7 @@ class FakeRepo {
       redirectUris: [REDIRECT],
       allowedScopes: ["server:jira", "effect:write", "effect:destructive"],
       status: "active",
-      requiresApproval: true,
+      requiresApproval: true, visibility: "private", delegated: false,
       createdAt: new Date(),
       ...over,
     };

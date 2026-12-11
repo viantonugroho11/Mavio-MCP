@@ -21,7 +21,7 @@ import path from "node:path";
 import type { Principal } from "@mavio/core";
 import { Actions, type PolicyEngine } from "@mavio/rbac";
 import { NotFoundError } from "@mavio/core";
-import { SpaceRepository, type SpaceApp } from "@mavio/registry";
+import { canViewApp, SpaceRepository, type SpaceApp } from "@mavio/registry";
 import { ApiKeyGuard } from "../auth.guard.js";
 import { RbacGuard, RequirePermission } from "../rbac.guard.js";
 import { POLICY_ENGINE, SPACE_REPO } from "../rbac.module.js";
@@ -34,6 +34,7 @@ import { decideCall, normalizeEffect } from "./approval.js";
 import { BridgeRefused, CallRateLimiter, validateCallMessage } from "./bridge.js";
 import { readManifest } from "./manifest.js";
 import { RouterService } from "../router.service.js";
+import { emailOf } from "./principal-email.js";
 
 /**
  * ADR-034 hosting routes. Disabled unless MAVIO_SPACE_HOSTING_ENABLED=true, and
@@ -190,7 +191,11 @@ export class SpaceHostingController {
   async frameUrl(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
-    const app = await this.loadManaged(id, p);
+    const app = await this.loadInWorkspace(id, p);
+    const shares = await this.space.listShares(app.id);
+    if (!canViewApp(app, { id: p.id, workspaceId: p.workspaceId, email: emailOf(p) }, shares)) {
+      throw new ForbiddenException("you do not have access to this Space");
+    }
     const bundle = await this.space.activeBundle(app.id);
     if (!bundle) throw new NotFoundException("no active bundle");
     const key = viewerKey(p.id);
@@ -230,6 +235,12 @@ export class SpaceHostingController {
     const p = principalOf(req);
     const app = await this.loadInWorkspace(id, p);
     if (app.status !== "active") throw new NotFoundException(`space app ${id}`);
+    // Delegated Spaces are actions-only (ADR-034): raw tool calls are refused.
+    if (app.delegated) throw new ForbiddenException({ code: "ACTIONS_ONLY", message: "this Space uses actions only" });
+    const shares = await this.space.listShares(app.id);
+    if (!canViewApp(app, { id: p.id, workspaceId: p.workspaceId, email: emailOf(p) }, shares)) {
+      throw new ForbiddenException("you do not have access to this Space");
+    }
     const bundle = await this.space.activeBundle(app.id);
     if (!bundle) throw new NotFoundException("no active bundle");
 
