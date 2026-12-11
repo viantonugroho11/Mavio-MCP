@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "next": "^15.5.24",
+    "next": "^15.5.29",
     "rimraf": "^5.0.5",
     "turbo": "^2.1.0",
     "typescript": "^5.5.4",
