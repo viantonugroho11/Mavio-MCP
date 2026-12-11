@@ -20,7 +20,7 @@ import { Actions, type PolicyEngine } from "@mavio/rbac";
 import { canViewApp, RbacRepository, SpaceRepository, SpaceScopeError, type SpaceApp } from "@mavio/registry";
 import { ApiKeyGuard } from "../auth.guard.js";
 import { RbacGuard, RequirePermission } from "../rbac.guard.js";
-import { POLICY_ENGINE, SPACE_REPO } from "../rbac.module.js";
+import { POLICY_ENGINE, RBAC_REPO, SPACE_REPO } from "../rbac.module.js";
 import { AuditService } from "../audit.module.js";
 import { RouterService } from "../router.service.js";
 import { BridgeRefused, CallRateLimiter } from "./bridge.js";
@@ -54,7 +54,7 @@ export class SpaceSharingController {
   constructor(
     @Inject(SPACE_REPO) private readonly space: SpaceRepository,
     @Inject(POLICY_ENGINE) private readonly policy: PolicyEngine,
-    private readonly rbac: RbacRepository,
+    @Inject(RBAC_REPO) private readonly rbac: RbacRepository,
     private readonly audit: AuditService,
     private readonly router: RouterService,
   ) {}
