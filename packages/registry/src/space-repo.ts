@@ -12,6 +12,8 @@ import type { Database } from "./schema.js";
 
 export type SpaceAppType = "confidential" | "public";
 export type SpaceAppStatus = "active" | "suspended";
+export type SpaceVisibility = "private" | "org" | "users";
+export type SpaceAccessRequestStatus = "pending" | "approved" | "rejected";
 
 export interface SpaceApp {
   id: string;
@@ -24,7 +26,54 @@ export interface SpaceApp {
   allowedScopes: string[];
   status: SpaceAppStatus;
   requiresApproval: boolean;
+  visibility: SpaceVisibility;
+  delegated: boolean;
   createdAt: Date;
+}
+
+/** ADR-034 slice 5: a viewer's request for access to a Space app. */
+export interface SpaceAccessRequest {
+  id: string;
+  appId: string;
+  requesterPrincipalId: string;
+  requesterEmail: string;
+  status: SpaceAccessRequestStatus;
+  decidedBy: string | null;
+  createdAt: Date;
+  decidedAt: Date | null;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeEmail(raw: string): string {
+  const email = raw.trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) throw new SpaceScopeError(`invalid email: ${raw}`);
+  return email;
+}
+
+/**
+ * ADR-034 slice 5 visibility rules. Owner always sees; other workspaces never;
+ * `org` any same-workspace viewer; `users` only emails on the share list;
+ * `private` owner only. Pure so it can be unit tested without a database.
+ */
+export function canViewApp(
+  app: { visibility: SpaceVisibility; ownerPrincipalId: string; workspaceId: string },
+  viewer: { id: string; workspaceId: string; email?: string },
+  shares: string[],
+): boolean {
+  if (viewer.id === app.ownerPrincipalId) return true;
+  if (viewer.workspaceId !== app.workspaceId) return false;
+  switch (app.visibility) {
+    case "org":
+      return true;
+    case "users": {
+      const email = viewer.email?.trim().toLowerCase();
+      if (!email) return false;
+      return shares.some((s) => s.trim().toLowerCase() === email);
+    }
+    default:
+      return false;
+  }
 }
 
 export interface CreateSpaceAppInput {
@@ -78,6 +127,40 @@ export function hashSpaceSecret(value: string): string {
 
 function newOpaque(prefix: string): string {
   return `${prefix}${randomBytes(32).toString("base64url")}`;
+}
+
+/** ADR-034: one uploaded static bundle version. */
+export interface SpaceAppBundle {
+  id: string;
+  appId: string;
+  version: number;
+  sha256: string;
+  fileCount: number;
+  totalBytes: number;
+  active: boolean;
+  createdAt: Date;
+}
+
+function toBundle(row: {
+  id: string;
+  app_id: string;
+  version: number;
+  sha256: string;
+  file_count: number;
+  total_bytes: string | number | bigint;
+  active: boolean;
+  created_at: Date;
+}): SpaceAppBundle {
+  return {
+    id: row.id,
+    appId: row.app_id,
+    version: row.version,
+    sha256: row.sha256,
+    fileCount: row.file_count,
+    totalBytes: Number(row.total_bytes),
+    active: row.active,
+    createdAt: row.created_at,
+  };
 }
 
 export class SpaceScopeError extends Error {}
@@ -167,6 +250,221 @@ export class SpaceRepository {
       .where("id", "=", id)
       .executeTakeFirst();
     if (r.numUpdatedRows === 0n) throw new NotFoundError(`space app ${id}`);
+  }
+
+  /** ADR-034: records a new bundle version (inactive until activated). */
+  async createBundleVersion(input: {
+    appId: string;
+    sha256: string;
+    fileCount: number;
+    totalBytes: number;
+  }): Promise<SpaceAppBundle> {
+    return this.db.transaction().execute(async (trx) => {
+      const next = await trx
+        .selectFrom("space_app_bundles")
+        .select(sql<number>`coalesce(max(version), 0) + 1`.as("v"))
+        .where("app_id", "=", input.appId)
+        .executeTakeFirstOrThrow();
+      const row = await trx
+        .insertInto("space_app_bundles")
+        .values({
+          app_id: input.appId,
+          version: Number(next.v),
+          sha256: input.sha256,
+          file_count: input.fileCount,
+          total_bytes: input.totalBytes,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toBundle(row);
+    });
+  }
+
+  /** ADR-034: switches the active version in one transaction. */
+  async activateBundle(appId: string, version: number): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable("space_app_bundles")
+        .set({ active: false })
+        .where("app_id", "=", appId)
+        .where("active", "=", true)
+        .execute();
+      const r = await trx
+        .updateTable("space_app_bundles")
+        .set({ active: true })
+        .where("app_id", "=", appId)
+        .where("version", "=", version)
+        .executeTakeFirst();
+      if (r.numUpdatedRows === 0n) throw new NotFoundError(`bundle ${version} of app ${appId}`);
+    });
+  }
+
+  async setVisibility(appId: string, visibility: SpaceVisibility): Promise<void> {
+    const r = await this.db
+      .updateTable("space_apps")
+      .set({ visibility, updated_at: sql`now()` })
+      .where("id", "=", appId)
+      .executeTakeFirst();
+    if (r.numUpdatedRows === 0n) throw new NotFoundError(`space app ${appId}`);
+  }
+
+  async setDelegated(appId: string, delegated: boolean): Promise<void> {
+    const r = await this.db
+      .updateTable("space_apps")
+      .set({ delegated, updated_at: sql`now()` })
+      .where("id", "=", appId)
+      .executeTakeFirst();
+    if (r.numUpdatedRows === 0n) throw new NotFoundError(`space app ${appId}`);
+  }
+
+  async addShare(appId: string, email: string): Promise<void> {
+    const normalized = normalizeEmail(email);
+    await this.db
+      .insertInto("space_shares")
+      .values({ app_id: appId, email: normalized })
+      .onConflict((oc) => oc.columns(["app_id", "email"]).doNothing())
+      .execute();
+  }
+
+  async removeShare(appId: string, email: string): Promise<void> {
+    await this.db
+      .deleteFrom("space_shares")
+      .where("app_id", "=", appId)
+      .where("email", "=", normalizeEmail(email))
+      .execute();
+  }
+
+  async listShares(appId: string): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom("space_shares")
+      .select("email")
+      .where("app_id", "=", appId)
+      .orderBy("created_at", "asc")
+      .execute();
+    return rows.map((r) => r.email);
+  }
+
+  /** Idempotent: returns the existing pending request for the same app + principal. */
+  async createAccessRequest(input: {
+    appId: string;
+    principalId: string;
+    email: string;
+  }): Promise<SpaceAccessRequest> {
+    const email = normalizeEmail(input.email);
+    const existing = await this.db
+      .selectFrom("space_access_requests")
+      .selectAll()
+      .where("app_id", "=", input.appId)
+      .where("requester_principal_id", "=", input.principalId)
+      .where("status", "=", "pending")
+      .executeTakeFirst();
+    if (existing) return this.toAccessRequest(existing);
+    const row = await this.db
+      .insertInto("space_access_requests")
+      .values({ app_id: input.appId, requester_principal_id: input.principalId, requester_email: email })
+      .onConflict((oc) =>
+        oc
+          .columns(["app_id", "requester_principal_id"])
+          .where("status", "=", "pending")
+          .doNothing(),
+      )
+      .returningAll()
+      .executeTakeFirst();
+    if (row) return this.toAccessRequest(row);
+    // Lost a race with a concurrent insert; return the winner.
+    const winner = await this.db
+      .selectFrom("space_access_requests")
+      .selectAll()
+      .where("app_id", "=", input.appId)
+      .where("requester_principal_id", "=", input.principalId)
+      .where("status", "=", "pending")
+      .executeTakeFirstOrThrow();
+    return this.toAccessRequest(winner);
+  }
+
+  async listAccessRequests(appId: string, status?: SpaceAccessRequestStatus): Promise<SpaceAccessRequest[]> {
+    let q = this.db.selectFrom("space_access_requests").selectAll().where("app_id", "=", appId);
+    if (status) q = q.where("status", "=", status);
+    const rows = await q.orderBy("created_at", "asc").execute();
+    return rows.map((r) => this.toAccessRequest(r));
+  }
+
+  /**
+   * Decides a pending request in one transaction. Approving an app with
+   * `users` visibility also adds the requester to the share list.
+   */
+  async decideAccessRequest(input: {
+    requestId: string;
+    approverId: string;
+    approve: boolean;
+  }): Promise<SpaceAccessRequest> {
+    return this.db.transaction().execute(async (trx) => {
+      const req = await trx
+        .selectFrom("space_access_requests")
+        .selectAll()
+        .where("id", "=", input.requestId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!req) throw new NotFoundError(`access request ${input.requestId}`);
+      if (req.status !== "pending") throw new SpaceScopeError("already decided");
+
+      const row = await trx
+        .updateTable("space_access_requests")
+        .set({
+          status: input.approve ? "approved" : "rejected",
+          decided_by: input.approverId,
+          decided_at: sql`now()`,
+        })
+        .where("id", "=", input.requestId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      if (input.approve) {
+        const app = await trx
+          .selectFrom("space_apps")
+          .select("visibility")
+          .where("id", "=", req.app_id)
+          .executeTakeFirstOrThrow();
+        if (app.visibility === "users") {
+          await trx
+            .insertInto("space_shares")
+            .values({ app_id: req.app_id, email: req.requester_email.toLowerCase() })
+            .onConflict((oc) => oc.columns(["app_id", "email"]).doNothing())
+            .execute();
+        }
+      }
+      return this.toAccessRequest(row);
+    });
+  }
+
+  /** ADR-034: stores the approval mode of one tool for a hosted Space. */
+  async setToolApproval(appId: string, tool: string, mode: "auto" | "ask"): Promise<void> {
+    await this.db
+      .insertInto("space_tool_approvals")
+      .values({ app_id: appId, tool, mode })
+      .onConflict((oc) => oc.columns(["app_id", "tool"]).doUpdateSet({ mode, updated_at: sql`now()` }))
+      .execute();
+  }
+
+  async listToolApprovals(appId: string): Promise<Record<string, "auto" | "ask">> {
+    const rows = await this.db
+      .selectFrom("space_tool_approvals")
+      .select(["tool", "mode"])
+      .where("app_id", "=", appId)
+      .execute();
+    const out: Record<string, "auto" | "ask"> = {};
+    for (const r of rows) out[r.tool] = r.mode as "auto" | "ask";
+    return out;
+  }
+
+  async activeBundle(appId: string): Promise<SpaceAppBundle | null> {
+    const row = await this.db
+      .selectFrom("space_app_bundles")
+      .selectAll()
+      .where("app_id", "=", appId)
+      .where("active", "=", true)
+      .executeTakeFirst();
+    return row ? toBundle(row) : null;
   }
 
   /** Admin-only (ADR-021): clears the app to receive `effect:destructive`. */
@@ -558,6 +856,8 @@ export class SpaceRepository {
     allowed_scopes: string[];
     status: string;
     requires_approval: boolean;
+    visibility: string;
+    delegated: boolean;
     created_at: Date;
   }): SpaceApp {
     return {
@@ -571,7 +871,31 @@ export class SpaceRepository {
       allowedScopes: row.allowed_scopes,
       status: row.status as SpaceAppStatus,
       requiresApproval: row.requires_approval,
+      visibility: row.visibility as SpaceVisibility,
+      delegated: row.delegated,
       createdAt: row.created_at,
+    };
+  }
+
+  private toAccessRequest(row: {
+    id: string;
+    app_id: string;
+    requester_principal_id: string;
+    requester_email: string;
+    status: string;
+    decided_by: string | null;
+    created_at: Date;
+    decided_at: Date | null;
+  }): SpaceAccessRequest {
+    return {
+      id: row.id,
+      appId: row.app_id,
+      requesterPrincipalId: row.requester_principal_id,
+      requesterEmail: row.requester_email,
+      status: row.status as SpaceAccessRequestStatus,
+      decidedBy: row.decided_by,
+      createdAt: row.created_at,
+      decidedAt: row.decided_at,
     };
   }
 

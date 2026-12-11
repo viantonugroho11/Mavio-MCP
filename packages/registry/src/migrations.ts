@@ -410,6 +410,80 @@ async function applyAll(db: Kysely<any>): Promise<void> {
     CREATE INDEX IF NOT EXISTS space_tokens_expiry_idx ON space_tokens (expires_at);
   `.execute(db);
 
+  // ADR-034: static bundle versions for hosted Space apps. One active version
+  // per app; activation is a single transaction, old rows stay for rollback.
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_app_bundles (
+      id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      app_id      uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      version     integer NOT NULL,
+      sha256      text NOT NULL,
+      file_count  integer NOT NULL,
+      total_bytes bigint NOT NULL,
+      active      boolean NOT NULL DEFAULT false,
+      created_at  timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (app_id, version)
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS space_app_bundles_active_uq
+      ON space_app_bundles (app_id) WHERE active;
+  `.execute(db);
+
+  // ADR-034: approval mode per tool for a hosted Space. Absent row = the default
+  // for the tool's effect (see space-hosting/approval.ts).
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_tool_approvals (
+      app_id     uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      tool       text NOT NULL,
+      mode       text NOT NULL CHECK (mode IN ('auto', 'ask')),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (app_id, tool)
+    );
+  `.execute(db);
+
+  // ADR-034 slice 5: visibility + delegation on Space apps
+  await sql`
+    ALTER TABLE space_apps
+      ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'private'
+        CHECK (visibility IN ('private', 'org', 'users'));
+  `.execute(db);
+
+  await sql`
+    ALTER TABLE space_apps
+      ADD COLUMN IF NOT EXISTS delegated boolean NOT NULL DEFAULT false;
+  `.execute(db);
+
+  // ADR-034 slice 5: email allow-list for visibility = 'users'
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_shares (
+      app_id     uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      email      text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (app_id, email)
+    );
+  `.execute(db);
+
+  // ADR-034 slice 5: viewer access requests, decided by an approver
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_access_requests (
+      id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      app_id                 uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      requester_principal_id text NOT NULL,
+      requester_email        text NOT NULL,
+      status                 text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      decided_by             text,
+      created_at             timestamptz NOT NULL DEFAULT now(),
+      decided_at             timestamptz
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS space_access_requests_pending_uq
+      ON space_access_requests (app_id, requester_principal_id) WHERE status = 'pending';
+  `.execute(db);
+
   // ADR-030 item 3: OAuth authorization codes + rotating refresh tokens
   await sql`
     CREATE TABLE IF NOT EXISTS space_auth_codes (

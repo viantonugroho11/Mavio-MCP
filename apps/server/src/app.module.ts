@@ -56,6 +56,8 @@ import { LocalAuthController } from "./local-auth.controller.js";
 import { SpaceOAuthController } from "./space-oauth.controller.js";
 import { SpaceGatewayController } from "./space-gateway.controller.js";
 import { SpaceAdminController } from "./space-admin.controller.js";
+import { SpaceHostingController } from "./space-hosting/space-hosting.controller.js";
+import { SpaceSharingController } from "./space-hosting/space-sharing.controller.js";
 
 class AppBootstrapService implements OnModuleInit {
   constructor(
@@ -114,6 +116,8 @@ class AppBootstrapService implements OnModuleInit {
     SpaceOAuthController,
     SpaceGatewayController,
     SpaceAdminController,
+    SpaceHostingController,
+    SpaceSharingController,
   ],
   providers: [
     RouterService,

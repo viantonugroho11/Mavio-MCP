@@ -46,8 +46,12 @@ export {
 } from "./local-user-repo.js";
 export {
   SpaceRepository,
+  type SpaceAppBundle,
+  type SpaceAccessRequest,
+  type SpaceVisibility,
   SpaceScopeError,
   validateRequestedScopes,
+  canViewApp,
   hashSpaceSecret,
   SPACE_SECRET_PREFIX,
   SPACE_TOKEN_PREFIX,
@@ -56,6 +60,7 @@ export {
   type SpaceApp,
   type SpaceAppType,
   type SpaceAppStatus,
+  type SpaceAccessRequestStatus,
   type CreateSpaceAppInput,
   type SpaceGrant,
   type SpaceAppSecretInfo,
