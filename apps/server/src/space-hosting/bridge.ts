@@ -19,7 +19,8 @@ export type BridgeRefusalCode =
   | "VAULT_REFERENCE"
   | "BAD_ROUTE"
   | "BAD_LINK"
-  | "RATE_LIMITED";
+  | "RATE_LIMITED"
+  | "ROW_FILTER_UNSUPPORTED";
 
 export interface CallMessage {
   type: "call";
