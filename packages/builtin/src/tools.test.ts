@@ -89,3 +89,95 @@ describe("http_fetch", () => {
     expect(res.isError).toBe(true);
   });
 });
+
+describe("files tools", () => {
+  async function filesOnly(): Promise<BuiltinToolsConfig> {
+    const root = await mkdtemp(path.join(tmpdir(), "mavio-files-tools-"));
+    return { files: { enabled: true, root, maxBytes: 100 } };
+  }
+
+  it("lists the five files tools when enabled", () => {
+    const names = enabledBuiltinTools({ files: { enabled: true, root: "/", maxBytes: 1 } }).map((t) => t.name);
+    expect(names).toEqual(["mavio_files_list", "mavio_files_stat", "mavio_files_read", "mavio_files_write", "mavio_files_delete"]);
+  });
+
+  it("writes, reads, stats, lists and deletes a file", async () => {
+    const cfg = await filesOnly();
+    const w = await callBuiltinTool(cfg, "mavio_files_write", { path: "notes/a.txt", content: "halo" });
+    expect(w.isError).toBe(false);
+    const r = await callBuiltinTool(cfg, "mavio_files_read", { path: "notes/a.txt" });
+    expect(r.result).toMatchObject({ content: "halo" });
+    const s = await callBuiltinTool(cfg, "mavio_files_stat", { path: "notes/a.txt" });
+    expect(s.result).toMatchObject({ type: "file", size: 4 });
+    const l = await callBuiltinTool(cfg, "mavio_files_list", { path: "notes" });
+    expect(l.result).toMatchObject({ entries: [{ name: "a.txt", type: "file" }] });
+    const d = await callBuiltinTool(cfg, "mavio_files_delete", { path: "notes/a.txt" });
+    expect(d.result).toMatchObject({ deleted: true });
+  });
+
+  it("refuses paths that leave the root and folder deletes", async () => {
+    const cfg = await filesOnly();
+    const escape = await callBuiltinTool(cfg, "mavio_files_read", { path: "../../etc/passwd" });
+    expect(escape.isError).toBe(true);
+    await callBuiltinTool(cfg, "mavio_files_write", { path: "dir/x.txt", content: "x" });
+    const folder = await callBuiltinTool(cfg, "mavio_files_delete", { path: "dir" });
+    expect(folder.isError).toBe(true);
+  });
+});
+
+describe("jots and spaces tools", () => {
+  async function sitesConfig(): Promise<BuiltinToolsConfig> {
+    const root = await mkdtemp(path.join(tmpdir(), "mavio-sites-"));
+    return {
+      jots: { enabled: true, root: path.join(root, "jots"), maxBytes: 10_000 },
+      spaces: { enabled: true, root: path.join(root, "spaces"), maxBytes: 10_000 },
+    };
+  }
+
+  it("lists the jot and space tools by kind", () => {
+    const names = enabledBuiltinTools({ jots: { enabled: true, root: "/", maxBytes: 1 } }).map((t) => t.name);
+    expect(names).toEqual(["mavio_deploy_jot", "mavio_update_jot", "mavio_list_jots", "mavio_list_jot_files", "mavio_delete_jot"]);
+    const spaces = enabledBuiltinTools({ spaces: { enabled: true, root: "/", maxBytes: 1 } }).map((t) => t.name);
+    expect(spaces).toEqual(["mavio_deploy_space", "mavio_update_space", "mavio_list_spaces", "mavio_list_space_files", "mavio_delete_space"]);
+  });
+
+  it("deploys, updates, lists and deletes a jot", async () => {
+    const cfg = await sitesConfig();
+    const d = await callBuiltinTool(cfg, "mavio_deploy_jot", { name: "demo", files: { "index.html": "<h1>hi</h1>" } });
+    expect(d.result).toMatchObject({ name: "demo", url: "/j/demo/" });
+    await callBuiltinTool(cfg, "mavio_update_jot", { name: "demo", files: { "css/a.css": "h1{}" } });
+    const files = await callBuiltinTool(cfg, "mavio_list_jot_files", { name: "demo" });
+    expect((files.result as { files: Array<{ path: string }> }).files.map((f) => f.path).sort()).toEqual(["css/a.css", "index.html"]);
+    expect((await callBuiltinTool(cfg, "mavio_list_jots", {})).result).toEqual({ jots: ["demo"] });
+    expect((await callBuiltinTool(cfg, "mavio_delete_jot", { name: "demo" })).result).toMatchObject({ deleted: true });
+  });
+
+  it("rejects bad names, missing index.html and paths that leave the site", async () => {
+    const cfg = await sitesConfig();
+    expect((await callBuiltinTool(cfg, "mavio_deploy_jot", { name: "../x", files: { "index.html": "x" } })).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_deploy_jot", { name: "ok", files: { "a.txt": "x" } })).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_deploy_space", { name: "ok", files: { "index.html": "x", "../../evil": "y" } })).isError).toBe(true);
+  });
+});
+
+describe("browser tools", () => {
+  const cfg: BuiltinToolsConfig = { browser: { enabled: true, allowHosts: ["example.com"], maxBytes: 1000, timeoutMs: 1000 } };
+
+  it("lists the three browser tools when enabled", () => {
+    expect(enabledBuiltinTools(cfg).map((t) => t.name)).toEqual([
+      "mavio_browser_navigate",
+      "mavio_browser_read_text",
+      "mavio_browser_tabs",
+    ]);
+  });
+
+  it("refuses hosts outside the allow-list", async () => {
+    const res = await callBuiltinTool(cfg, "mavio_browser_navigate", { url: "https://evil.test/" });
+    expect(res.isError).toBe(true);
+  });
+
+  it("reads text and lists tabs only after a navigate", async () => {
+    expect((await callBuiltinTool(cfg, "mavio_browser_read_text", {})).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_browser_tabs", {})).result).toEqual({ tabs: [] });
+  });
+});

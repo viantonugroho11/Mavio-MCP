@@ -160,6 +160,14 @@ const BuiltinFiles = z.object({
   maxBytes: z.number().int().positive().default(1_048_576),
 });
 
+/** One folder per site (jot or space), each with its own root. */
+const BuiltinSite = (defaultRoot: string) =>
+  z.object({
+    enabled: z.boolean().default(false),
+    root: z.string().min(1).default(defaultRoot),
+    maxBytes: z.number().int().positive().default(5_242_880),
+  });
+
 /** ADR-033: tools served by the in-process `mavio-builtin` server. Every tool is off until enabled. */
 const BuiltinConfig = z.object({
   enabled: z.boolean().default(false),
@@ -179,6 +187,22 @@ const BuiltinConfig = z.object({
       file_read: BuiltinFiles.optional(),
       file_write: BuiltinFiles.optional(),
       time: z.object({ enabled: z.boolean().default(false) }).optional(),
+      /** files_list, files_stat, files_read, files_write, files_delete share one folder root. */
+      files: BuiltinFiles.optional(),
+      jots: BuiltinSite("/data/mavio-jots").optional(),
+      spaces: BuiltinSite("/data/mavio-spaces").optional(),
+      /** Fetch-only browser: allowHosts is required when enabled, JavaScript is not run. */
+      browser: z
+        .object({
+          enabled: z.boolean().default(false),
+          allowHosts: z.array(z.string().min(1)).default([]),
+          maxBytes: z.number().int().positive().default(1_048_576),
+          timeoutMs: z.number().int().positive().default(10_000),
+        })
+        .refine((t) => !t.enabled || t.allowHosts.length > 0, {
+          message: "browser needs at least one entry in allowHosts",
+        })
+        .optional(),
     })
     .default({}),
 });
