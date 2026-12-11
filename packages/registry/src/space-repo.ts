@@ -80,6 +80,40 @@ function newOpaque(prefix: string): string {
   return `${prefix}${randomBytes(32).toString("base64url")}`;
 }
 
+/** ADR-034: one uploaded static bundle version. */
+export interface SpaceAppBundle {
+  id: string;
+  appId: string;
+  version: number;
+  sha256: string;
+  fileCount: number;
+  totalBytes: number;
+  active: boolean;
+  createdAt: Date;
+}
+
+function toBundle(row: {
+  id: string;
+  app_id: string;
+  version: number;
+  sha256: string;
+  file_count: number;
+  total_bytes: string | number | bigint;
+  active: boolean;
+  created_at: Date;
+}): SpaceAppBundle {
+  return {
+    id: row.id,
+    appId: row.app_id,
+    version: row.version,
+    sha256: row.sha256,
+    fileCount: row.file_count,
+    totalBytes: Number(row.total_bytes),
+    active: row.active,
+    createdAt: row.created_at,
+  };
+}
+
 export class SpaceScopeError extends Error {}
 
 /**
@@ -167,6 +201,63 @@ export class SpaceRepository {
       .where("id", "=", id)
       .executeTakeFirst();
     if (r.numUpdatedRows === 0n) throw new NotFoundError(`space app ${id}`);
+  }
+
+  /** ADR-034: records a new bundle version (inactive until activated). */
+  async createBundleVersion(input: {
+    appId: string;
+    sha256: string;
+    fileCount: number;
+    totalBytes: number;
+  }): Promise<SpaceAppBundle> {
+    return this.db.transaction().execute(async (trx) => {
+      const next = await trx
+        .selectFrom("space_app_bundles")
+        .select(sql<number>`coalesce(max(version), 0) + 1`.as("v"))
+        .where("app_id", "=", input.appId)
+        .executeTakeFirstOrThrow();
+      const row = await trx
+        .insertInto("space_app_bundles")
+        .values({
+          app_id: input.appId,
+          version: Number(next.v),
+          sha256: input.sha256,
+          file_count: input.fileCount,
+          total_bytes: input.totalBytes,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return toBundle(row);
+    });
+  }
+
+  /** ADR-034: switches the active version in one transaction. */
+  async activateBundle(appId: string, version: number): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable("space_app_bundles")
+        .set({ active: false })
+        .where("app_id", "=", appId)
+        .where("active", "=", true)
+        .execute();
+      const r = await trx
+        .updateTable("space_app_bundles")
+        .set({ active: true })
+        .where("app_id", "=", appId)
+        .where("version", "=", version)
+        .executeTakeFirst();
+      if (r.numUpdatedRows === 0n) throw new NotFoundError(`bundle ${version} of app ${appId}`);
+    });
+  }
+
+  async activeBundle(appId: string): Promise<SpaceAppBundle | null> {
+    const row = await this.db
+      .selectFrom("space_app_bundles")
+      .selectAll()
+      .where("app_id", "=", appId)
+      .where("active", "=", true)
+      .executeTakeFirst();
+    return row ? toBundle(row) : null;
   }
 
   /** Admin-only (ADR-021): clears the app to receive `effect:destructive`. */

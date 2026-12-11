@@ -410,6 +410,27 @@ async function applyAll(db: Kysely<any>): Promise<void> {
     CREATE INDEX IF NOT EXISTS space_tokens_expiry_idx ON space_tokens (expires_at);
   `.execute(db);
 
+  // ADR-034: static bundle versions for hosted Space apps. One active version
+  // per app; activation is a single transaction, old rows stay for rollback.
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_app_bundles (
+      id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      app_id      uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      version     integer NOT NULL,
+      sha256      text NOT NULL,
+      file_count  integer NOT NULL,
+      total_bytes bigint NOT NULL,
+      active      boolean NOT NULL DEFAULT false,
+      created_at  timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (app_id, version)
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS space_app_bundles_active_uq
+      ON space_app_bundles (app_id) WHERE active;
+  `.execute(db);
+
   // ADR-030 item 3: OAuth authorization codes + rotating refresh tokens
   await sql`
     CREATE TABLE IF NOT EXISTS space_auth_codes (

@@ -46,6 +46,7 @@ export {
 } from "./local-user-repo.js";
 export {
   SpaceRepository,
+  type SpaceAppBundle,
   SpaceScopeError,
   validateRequestedScopes,
   hashSpaceSecret,

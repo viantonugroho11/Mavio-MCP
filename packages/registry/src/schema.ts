@@ -189,6 +189,18 @@ export interface SpaceAppsTable {
   updated_at: Generated<Date>;
 }
 
+/** ADR-034: one row per uploaded static bundle version of a Space app. */
+export interface SpaceAppBundlesTable {
+  id: Generated<string>;
+  app_id: string;
+  version: number;
+  sha256: string;
+  file_count: number;
+  total_bytes: number;
+  active: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
 export interface SpaceAppSecretsTable {
   id: Generated<string>;
   app_id: string;
@@ -254,6 +266,7 @@ export interface Database {
   event_routes: EventRoutesTable;
   invocation_traces: InvocationTracesTable;
   space_apps: SpaceAppsTable;
+  space_app_bundles: SpaceAppBundlesTable;
   space_app_secrets: SpaceAppSecretsTable;
   space_grants: SpaceGrantsTable;
   space_tokens: SpaceTokensTable;
