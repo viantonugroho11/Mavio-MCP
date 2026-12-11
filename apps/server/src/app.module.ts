@@ -11,6 +11,7 @@ import { AuthController } from "./auth.controller.js";
 import { SessionModule } from "./session.module.js";
 import { LoginController } from "./login.controller.js";
 import { HealthController } from "./health.controller.js";
+import { SitesController } from "./sites.controller.js";
 import { SseController } from "./sse.controller.js";
 import { HealthModule, HealthProber } from "./health.module.js";
 import { RouterController } from "./router.controller.js";
@@ -100,6 +101,7 @@ class AppBootstrapService implements OnModuleInit {
     AuthController,
     LoginController,
     HealthController,
+    SitesController,
     SseController,
     StreamableHttpController,
     PluginsController,

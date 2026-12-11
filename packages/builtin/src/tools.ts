@@ -1,5 +1,5 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
-import { mkdir, readdir, readFile, stat, writeFile, rename } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, unlink, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { Agent, request } from "undici";
 import { assertUrlAllowed, BuiltinGuardError, isBlockedAddress, resolveInsideRoot } from "./guards.js";
@@ -9,6 +9,9 @@ export interface BuiltinToolsConfig {
   file_read?: { enabled: boolean; root: string; maxBytes: number };
   file_write?: { enabled: boolean; root: string; maxBytes: number };
   time?: { enabled: boolean };
+  files?: { enabled: boolean; root: string; maxBytes: number };
+  jots?: { enabled: boolean; root: string; maxBytes: number };
+  spaces?: { enabled: boolean; root: string; maxBytes: number };
 }
 
 export interface BuiltinToolDefinition {
@@ -29,7 +32,7 @@ const MAX_REDIRECTS = 5;
 const READ = { readOnlyHint: true, destructiveHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: false };
 
-const DEFINITIONS: Record<keyof BuiltinToolsConfig, BuiltinToolDefinition> = {
+const DEFINITIONS: Record<Exclude<keyof BuiltinToolsConfig, "files" | "jots" | "spaces">, BuiltinToolDefinition> = {
   http_fetch: {
     name: "http_fetch",
     description: "Fetch a URL with GET or HEAD and return status, headers and the body as text. Only hosts on the allow-list are reachable.",
@@ -82,11 +85,138 @@ const DEFINITIONS: Record<keyof BuiltinToolsConfig, BuiltinToolDefinition> = {
   },
 };
 
+/** Files-folder tools, switched on together by `files.enabled`. */
+const FILES_DEFINITIONS: BuiltinToolDefinition[] = [
+  {
+    name: "mavio_files_list",
+    description: "List the entries of a folder inside the files root. Use '.' for the top folder.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string", description: "Folder relative to the files root" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: READ,
+  },
+  {
+    name: "mavio_files_stat",
+    description: "Size, type and modification time of a file or folder inside the files root.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: READ,
+  },
+  {
+    name: "mavio_files_read",
+    description: "Read a text file inside the files root.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: READ,
+  },
+  {
+    name: "mavio_files_write",
+    description: "Create or replace a text file inside the files root. Folders are created as needed.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" }, content: { type: "string" } },
+      required: ["path", "content"],
+      additionalProperties: false,
+    },
+    annotations: WRITE,
+  },
+  {
+    name: "mavio_files_delete",
+    description: "Delete one file inside the files root. Folders are not deleted.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+  },
+];
+
+const FILES_TOOL_NAMES = new Set(FILES_DEFINITIONS.map((t) => t.name));
+
+/**
+ * Jots (static sites at /j/<name>/) and Spaces (sites at /s/<name>/) share one shape:
+ * a folder per site under a root, with deploy / update / list / delete tools.
+ */
+const SITE_KINDS = {
+  jots: { one: "jot", many: "jots", route: "j" },
+  spaces: { one: "space", many: "spaces", route: "s" },
+} as const;
+type SiteKind = keyof typeof SITE_KINDS;
+
+function siteDefinitions(kind: SiteKind): BuiltinToolDefinition[] {
+  const { one, many } = SITE_KINDS[kind];
+  const nameProp = { type: "string", description: `Lower-case ${one} name: a-z, 0-9, hyphen; 1-64 chars` };
+  const filesProp = {
+    type: "object",
+    description: `Map of relative path to text content. Must include index.html.`,
+    additionalProperties: { type: "string" },
+  };
+  return [
+    {
+      name: `mavio_deploy_${one}`,
+      description: `Create or replace a ${one} with the given files. The ${one} is served at /${SITE_KINDS[kind].route}/<name>/.`,
+      inputSchema: { type: "object", properties: { name: nameProp, files: filesProp }, required: ["name", "files"], additionalProperties: false },
+      annotations: WRITE,
+    },
+    {
+      name: `mavio_update_${one}`,
+      description: `Add or replace files in an existing ${one}. Files not listed are kept.`,
+      inputSchema: { type: "object", properties: { name: nameProp, files: filesProp }, required: ["name", "files"], additionalProperties: false },
+      annotations: WRITE,
+    },
+    {
+      name: `mavio_list_${many}`,
+      description: `List the ${many} that exist.`,
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      annotations: READ,
+    },
+    {
+      name: `mavio_list_${one}_files`,
+      description: `List the files inside one ${one}.`,
+      inputSchema: { type: "object", properties: { name: nameProp }, required: ["name"], additionalProperties: false },
+      annotations: READ,
+    },
+    {
+      name: `mavio_delete_${one}`,
+      description: `Delete one ${one} and all its files.`,
+      inputSchema: { type: "object", properties: { name: nameProp }, required: ["name"], additionalProperties: false },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+  ];
+}
+
+const SITE_DEFINITIONS: Record<SiteKind, BuiltinToolDefinition[]> = {
+  jots: siteDefinitions("jots"),
+  spaces: siteDefinitions("spaces"),
+};
+const SITE_TOOL_KIND = new Map<string, SiteKind>();
+for (const kind of Object.keys(SITE_DEFINITIONS) as SiteKind[]) {
+  for (const t of SITE_DEFINITIONS[kind]) SITE_TOOL_KIND.set(t.name, kind);
+}
+
 /** Tools that are switched on, in a stable order. */
 export function enabledBuiltinTools(config: BuiltinToolsConfig): BuiltinToolDefinition[] {
-  return (Object.keys(DEFINITIONS) as Array<keyof BuiltinToolsConfig>)
+  const core = (Object.keys(DEFINITIONS) as Array<Exclude<keyof BuiltinToolsConfig, "files" | "jots" | "spaces">>)
     .filter((name) => config[name]?.enabled)
     .map((name) => DEFINITIONS[name]);
+  const files = config.files?.enabled ? FILES_DEFINITIONS : [];
+  const sites = (Object.keys(SITE_KINDS) as SiteKind[])
+    .filter((kind) => config[kind]?.enabled)
+    .flatMap((kind) => SITE_DEFINITIONS[kind]);
+  return [...core, ...files, ...sites];
 }
 
 export async function callBuiltinTool(
@@ -108,6 +238,15 @@ export async function callBuiltinTool(
       case "time":
         if (config.time?.enabled) return ok(currentTime(args));
         break;
+      default: {
+        if (FILES_TOOL_NAMES.has(name) && config.files?.enabled) {
+          return ok(await filesTool(config.files, name, args));
+        }
+        const kind = SITE_TOOL_KIND.get(name);
+        const siteCfg = kind ? config[kind] : undefined;
+        if (kind && siteCfg?.enabled) return ok(await siteTool(siteCfg, kind, name, args));
+        break;
+      }
     }
     return { result: { error: `built-in tool ${name} is not enabled` }, isError: true };
   } catch (err) {
@@ -254,6 +393,156 @@ async function fileWrite(
   await writeFile(tmp, content, { encoding: "utf8", mode: 0o600 });
   await rename(tmp, full);
   return { path: rel, size: bytes, replaced: Boolean(existing) };
+}
+
+async function filesTool(
+  cfg: NonNullable<BuiltinToolsConfig["files"]>,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const rel = stringArg(args, "path")!;
+  const full = await resolveInsideRoot(cfg.root, rel);
+
+  switch (name) {
+    case "mavio_files_list": {
+      const info = await stat(full).catch(() => null);
+      if (!info) throw new ArgumentError(`no folder at ${rel}`);
+      if (!info.isDirectory()) throw new ArgumentError(`${rel} is not a folder`);
+      const entries = await readdir(full, { withFileTypes: true });
+      return {
+        path: rel,
+        entries: entries
+          .filter((e) => e.isFile() || e.isDirectory())
+          .map((e) => ({ name: e.name, type: e.isDirectory() ? "folder" : "file" })),
+      };
+    }
+    case "mavio_files_stat": {
+      const info = await stat(full).catch(() => null);
+      if (!info) throw new ArgumentError(`no file or folder at ${rel}`);
+      return {
+        path: rel,
+        type: info.isDirectory() ? "folder" : "file",
+        size: info.size,
+        modifiedAt: info.mtime.toISOString(),
+      };
+    }
+    case "mavio_files_read": {
+      const info = await stat(full).catch(() => null);
+      if (!info) throw new ArgumentError(`no file at ${rel}`);
+      if (info.isDirectory()) throw new ArgumentError(`${rel} is a folder`);
+      if (info.size > cfg.maxBytes) throw new ArgumentError(`file is ${info.size} bytes, over the ${cfg.maxBytes} byte limit`);
+      return { path: rel, size: info.size, content: await readFile(full, "utf8") };
+    }
+    case "mavio_files_write": {
+      const content = stringArg(args, "content")!;
+      const bytes = Buffer.byteLength(content, "utf8");
+      if (bytes > cfg.maxBytes) throw new ArgumentError(`content is ${bytes} bytes, over the ${cfg.maxBytes} byte limit`);
+      const existing = await stat(full).catch(() => null);
+      if (existing?.isDirectory()) throw new ArgumentError(`${rel} is a folder`);
+      await mkdir(path.dirname(full), { recursive: true });
+      const tmp = `${full}.${process.pid}.${Date.now()}.tmp`;
+      await writeFile(tmp, content, { encoding: "utf8", mode: 0o600 });
+      await rename(tmp, full);
+      return { path: rel, size: bytes, replaced: Boolean(existing) };
+    }
+    case "mavio_files_delete": {
+      const info = await stat(full).catch(() => null);
+      if (!info) throw new ArgumentError(`no file at ${rel}`);
+      if (info.isDirectory()) throw new ArgumentError(`${rel} is a folder; folders are not deleted`);
+      await unlink(full);
+      return { path: rel, deleted: true };
+    }
+    default:
+      throw new ArgumentError(`unknown files tool ${name}`);
+  }
+}
+
+const SITE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+
+function siteName(args: Record<string, unknown>): string {
+  const name = stringArg(args, "name")!;
+  if (!SITE_NAME.test(name)) throw new ArgumentError("name must be 1-64 chars: a-z, 0-9, hyphen, not starting or ending with hyphen");
+  return name;
+}
+
+/** Validates the files map and returns the total byte size. Paths are checked again when written. */
+function siteFiles(args: Record<string, unknown>, maxBytes: number): Array<{ rel: string; content: string }> {
+  const files = args.files;
+  if (typeof files !== "object" || files === null || Array.isArray(files)) throw new ArgumentError("files must be an object of path to text");
+  const entries = Object.entries(files as Record<string, unknown>).map(([rel, content]) => {
+    if (typeof content !== "string") throw new ArgumentError(`file ${rel} must be a string`);
+    return { rel, content };
+  });
+  let total = 0;
+  for (const e of entries) total += Buffer.byteLength(e.content, "utf8");
+  if (total > maxBytes) throw new ArgumentError(`files total ${total} bytes, over the ${maxBytes} byte limit`);
+  return entries;
+}
+
+async function writeSiteFiles(siteDir: string, entries: Array<{ rel: string; content: string }>): Promise<void> {
+  for (const { rel, content } of entries) {
+    if (rel.includes("\\")) throw new ArgumentError(`path ${rel} must use forward slashes`);
+    const target = path.join(siteDir, rel);
+    if (!target.startsWith(siteDir + path.sep)) throw new ArgumentError(`path ${rel} leaves the site folder`);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content, { encoding: "utf8", mode: 0o600 });
+  }
+}
+
+async function listFilesRecursive(dir: string, prefix = ""): Promise<Array<{ path: string; size: number }>> {
+  const out: Array<{ path: string; size: number }> = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await listFilesRecursive(path.join(dir, e.name), rel)));
+    else if (e.isFile()) out.push({ path: rel, size: (await stat(path.join(dir, e.name))).size });
+  }
+  return out;
+}
+
+async function siteTool(
+  cfg: NonNullable<BuiltinToolsConfig["jots"]>,
+  kind: SiteKind,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const { one, many } = SITE_KINDS[kind];
+  await mkdir(cfg.root, { recursive: true, mode: 0o700 });
+  if (name === `mavio_list_${many}`) {
+    const entries = await readdir(cfg.root, { withFileTypes: true }).catch(() => []);
+    return { [many]: entries.filter((e) => e.isDirectory()).map((e) => e.name).sort() };
+  }
+
+  const site = siteName(args);
+  const siteDir = await resolveInsideRoot(cfg.root, site);
+  const existing = await stat(siteDir).catch(() => null);
+
+  switch (name) {
+    case `mavio_deploy_${one}`: {
+      const entries = siteFiles(args, cfg.maxBytes);
+      if (!entries.some((e) => e.rel === "index.html")) throw new ArgumentError("files must include index.html");
+      if (existing) await rm(siteDir, { recursive: true, force: true });
+      await mkdir(siteDir, { recursive: true, mode: 0o700 });
+      await writeSiteFiles(siteDir, entries);
+      return { name: site, files: entries.length, replaced: Boolean(existing), url: `/${SITE_KINDS[kind].route}/${site}/` };
+    }
+    case `mavio_update_${one}`: {
+      if (!existing?.isDirectory()) throw new ArgumentError(`no ${one} named ${site}`);
+      const entries = siteFiles(args, cfg.maxBytes);
+      await writeSiteFiles(siteDir, entries);
+      return { name: site, updated: entries.length };
+    }
+    case `mavio_list_${one}_files`: {
+      if (!existing?.isDirectory()) throw new ArgumentError(`no ${one} named ${site}`);
+      return { name: site, files: await listFilesRecursive(siteDir) };
+    }
+    case `mavio_delete_${one}`: {
+      if (!existing?.isDirectory()) throw new ArgumentError(`no ${one} named ${site}`);
+      await rm(siteDir, { recursive: true, force: true });
+      return { name: site, deleted: true };
+    }
+    default:
+      throw new ArgumentError(`unknown ${one} tool ${name}`);
+  }
 }
 
 function currentTime(args: Record<string, unknown>): unknown {
