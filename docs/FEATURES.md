@@ -1,6 +1,6 @@
 # Features
 
-Every capability shipped through v1.0.0, grouped by area. Env flags marked `MAVIO_*` are opt-in unless noted; default behavior is a working single-node dev deployment.
+Every capability shipped through v1.6.0, plus built-in tools and the console redesign on `main` (unreleased). Grouped by area. Env flags marked `MAVIO_*` are opt-in unless noted; default behavior is a working single-node dev deployment.
 
 ## Importers — turn anything into MCP
 
@@ -15,6 +15,25 @@ Every capability shipped through v1.0.0, grouped by area. Env flags marked `MAVI
 - **SQL**: introspects tables/columns/PK/FK; optional allowlist; read-only by default.
 - **GraphQL**: introspection with `inputFields`, `enumValues`, deprecation flags; recursive INPUT_OBJECT expansion (cycle-guarded, depth 3); auto scalar+enum leaf selection.
 - **MCP-mirror**: opens `stdio`/`http`/`sse` transport, sends `initialize` + `tools/list`, snapshots as a Mavio-managed server.
+
+## Built-in tools — `mavio-builtin`
+
+Default tools served in-process (ADR-033 items 1–3). Off until enabled in YAML; all calls go through `RouterService.callTool`.
+
+| Tool | Does | Key config |
+|---|---|---|
+| `http_fetch` | GET/HEAD a URL, returns status, headers, text body | `allowHosts` (required when enabled), `maxBytes`, `timeoutMs`; private addresses blocked |
+| `file_read` | Read a text file or list a folder under the files root | `root`, `maxBytes` |
+| `file_write` | Write a file under the files root | `root`, `maxBytes` |
+| `time` | Current time | `enabled` |
+
+```yaml
+builtin:
+  enabled: true
+  tools:
+    http_fetch: { enabled: true, allowHosts: ["api.example.com"] }
+    file_read: { enabled: true, root: /data/mavio-files }
+```
 
 ## Transports
 
@@ -64,6 +83,19 @@ MAVIO_EXTERNAL_REGISTRY_INTERVAL_MS=30000
 - **Per-server rate limit.** Redis token bucket keyed by `serverId+principal.id`; driven by `descriptor.metadata.rateLimitRpm`. JSON-RPC `-32011` when exceeded.
 - **Region routing.** `MAVIO_REGION` filters servers whose `metadata.region` is set to a different region; region-untagged servers stay globally routable.
 - **Native MCP dispatch.** `tools/call` correctly threads `params.name` (bug fixed in 3c).
+- **Tool result cap.** `router.maxResultChars` truncates oversized tool text (ADR-029 item 1).
+- **Effect labels.** Tools tagged read / write / destructive (ADR-029 item 2).
+- **Ranked tool search.** Search index over tools (ADR-029 item 3).
+- **Discovery meta-tools.** Tools that let an MCP client find tools on the server (ADR-029 item 4).
+
+## Mavio Space — REST for apps
+
+Regular apps (not AI agents) call MCP tools over REST on behalf of a user (ADR-030 items 1–4, 7). Off by default: `MAVIO_SPACE_ENABLED=true`.
+
+- Apps, grants and tokens (`space_apps`, `space_grants`, `space_tokens`, …). Opaque tokens: `mst_` access, `mss_` client secret.
+- OAuth: authorize, token and revoke endpoints.
+- REST tool gateway at `/space/v1`.
+- Space admin UI in the console.
 
 ## Auth
 
@@ -145,6 +177,21 @@ Query: `GET /api/audit?actor=&action=&outcome=&since=&limit=` — guarded by `au
   - `GET /api/marketplace?q=` + `/api/marketplace/get?name=`
   - `MAVIO_MARKETPLACE_URL` + optional `MAVIO_MARKETPLACE_PUBKEY_PEM`
   - SHA-256 checksum enforced; Ed25519 signature verified against PEM key when present.
+
+## Install
+
+- **One command (Docker):** `mavio up` starts Postgres, Redis, server and console. Creates `~/.mavio` with generated secrets in `.env` (mode 0600). Ports bound to `127.0.0.1`. Also `down`, `status`, `logs`, `open`, `doctor`, `init`. `--single-user` runs single-user auth mode.
+- **npm:** `npm i -g mavio-mcp` installs the `mavio` command.
+- **Binaries:** standalone `mavio` for macOS and Linux (x64, arm64) with `SHA256SUMS`.
+- **`install.sh`:** `curl -fsSL …/install.sh | sh` — verifies checksum, installs to `~/.mavio/bin`.
+- **Health:** `GET /healthz` (liveness), `GET /readyz` (Postgres and Redis).
+- Migrations run on boot under a Postgres advisory lock; `MAVIO_AUTO_MIGRATE=false` disables.
+
+## Console
+
+- Next.js web console (`apps/web`). Graphite dark theme (redesign, unreleased).
+- Single-user or multi-user auth (`MAVIO_AUTH_MODE`).
+- Runtime config read at run time (`MAVIO_API_URL`, `MAVIO_INTERNAL_API_URL`, `MAVIO_AUTH_MODE`), so one image fits any setup.
 
 ## Deployment
 

@@ -4,6 +4,30 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-11
+
+### Added — Built-in tools (ADR-033, items 1–3)
+- `mavio-builtin` virtual server: default tools that work without importing
+  anything. Tools are named `mavio-builtin.<tool>` and go through the same
+  router path as imported tools (RBAC, labels, rate limit, audit, traces).
+- `http_fetch` (GET/HEAD), `file_read` / `file_write` (inside a root folder)
+  and `time`. Each tool is off until enabled under `builtin.tools` in YAML.
+- `http_fetch` only reaches hosts on `allowHosts` and blocks private
+  addresses. File tools refuse paths that leave their root.
+
+### Changed — Console redesign
+- Graphite dark theme, new pages and components (`apps/web`); design notes in
+  `docs/design/console-redesign.md`. No backend changes.
+- Flatter console after sign-in.
+
+### Fixed
+- Inspector passes the test step when a package has no tests.
+- CI: pnpm action setup conflict, frozen-lockfile check, release macOS runner.
+- Vercel: build points at `apps/web` in the monorepo.
+
+### Dependencies
+- Bumped `ws` to 8.23.0 and `vitest` to 4.1.11.
+
 ## [1.6.0] — 2026-11-30
 
 ### Added — Install without the repo (ADR-032, item 8)
