@@ -189,6 +189,14 @@ export interface SpaceAppsTable {
   updated_at: Generated<Date>;
 }
 
+/** ADR-034 item: per-tool approval mode set by an owner or approver. */
+export interface SpaceToolApprovalsTable {
+  app_id: string;
+  tool: string;
+  mode: string;
+  updated_at: Generated<Date>;
+}
+
 /** ADR-034: one row per uploaded static bundle version of a Space app. */
 export interface SpaceAppBundlesTable {
   id: Generated<string>;
@@ -267,6 +275,7 @@ export interface Database {
   invocation_traces: InvocationTracesTable;
   space_apps: SpaceAppsTable;
   space_app_bundles: SpaceAppBundlesTable;
+  space_tool_approvals: SpaceToolApprovalsTable;
   space_app_secrets: SpaceAppSecretsTable;
   space_grants: SpaceGrantsTable;
   space_tokens: SpaceTokensTable;

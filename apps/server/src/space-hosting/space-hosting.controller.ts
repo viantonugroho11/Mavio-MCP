@@ -27,6 +27,7 @@ import { AuditService } from "../audit.module.js";
 import { BUNDLE_LIMITS, BundleRejected } from "./bundle-check.js";
 import { extractBundle } from "./extract.js";
 import { buildSigSegment, bundleHeaders, resolveBundlePath, verifySigSegment } from "./serve.js";
+import { BRIDGE_SDK_JS } from "./sdk.js";
 
 /**
  * ADR-034 hosting routes. Disabled unless MAVIO_SPACE_HOSTING_ENABLED=true, and
@@ -185,6 +186,34 @@ export class SpaceHostingController {
     const exp = Math.floor(Date.now() / 1000) + 15 * 60;
     const seg = buildSigSegment(hostingSecret(), app.id, key, exp);
     return { url: `/s/${app.id}/app/${key}/${seg}/` };
+  }
+
+  /** Sets the approval mode of one tool. Owner or approver only (ADR-034). */
+  @Post("api/space/apps/:id/tools/:tool/approval")
+  @UseGuards(ApiKeyGuard, RbacGuard)
+  @RequirePermission(Actions.SpaceAppCreate)
+  async setApproval(@Param("id") id: string, @Param("tool") tool: string, @Req() req: Request): Promise<unknown> {
+    assertEnabled();
+    const p = principalOf(req);
+    const app = await this.loadManaged(id, p);
+    const body = (req.body ?? {}) as { mode?: unknown };
+    if (body.mode !== "auto" && body.mode !== "ask") {
+      throw new BadRequestException('mode must be "auto" or "ask"');
+    }
+    if (!tool || tool.length > 200) throw new BadRequestException("tool name is required");
+    await this.space.setToolApproval(app.id, tool, body.mode);
+    this.log(p, "space.approval.change", app.id, { tool, mode: body.mode });
+    return { tool, mode: body.mode };
+  }
+
+  /** Bridge SDK for hosted pages. Static, carries no credentials. */
+  @Get("s/_sdk/mavio.js")
+  sdk(@Res() res: Response): void {
+    if (!hostingEnabled()) return notFound(res);
+    res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(BRIDGE_SDK_JS);
   }
 
   /** Serves one file of the active bundle. Public: authorized by the path segment. */

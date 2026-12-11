@@ -431,6 +431,18 @@ async function applyAll(db: Kysely<any>): Promise<void> {
       ON space_app_bundles (app_id) WHERE active;
   `.execute(db);
 
+  // ADR-034: approval mode per tool for a hosted Space. Absent row = the default
+  // for the tool's effect (see space-hosting/approval.ts).
+  await sql`
+    CREATE TABLE IF NOT EXISTS space_tool_approvals (
+      app_id     uuid NOT NULL REFERENCES space_apps(id) ON DELETE CASCADE,
+      tool       text NOT NULL,
+      mode       text NOT NULL CHECK (mode IN ('auto', 'ask')),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (app_id, tool)
+    );
+  `.execute(db);
+
   // ADR-030 item 3: OAuth authorization codes + rotating refresh tokens
   await sql`
     CREATE TABLE IF NOT EXISTS space_auth_codes (

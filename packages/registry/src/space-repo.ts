@@ -250,6 +250,26 @@ export class SpaceRepository {
     });
   }
 
+  /** ADR-034: stores the approval mode of one tool for a hosted Space. */
+  async setToolApproval(appId: string, tool: string, mode: "auto" | "ask"): Promise<void> {
+    await this.db
+      .insertInto("space_tool_approvals")
+      .values({ app_id: appId, tool, mode })
+      .onConflict((oc) => oc.columns(["app_id", "tool"]).doUpdateSet({ mode, updated_at: sql`now()` }))
+      .execute();
+  }
+
+  async listToolApprovals(appId: string): Promise<Record<string, "auto" | "ask">> {
+    const rows = await this.db
+      .selectFrom("space_tool_approvals")
+      .select(["tool", "mode"])
+      .where("app_id", "=", appId)
+      .execute();
+    const out: Record<string, "auto" | "ask"> = {};
+    for (const r of rows) out[r.tool] = r.mode as "auto" | "ask";
+    return out;
+  }
+
   async activeBundle(appId: string): Promise<SpaceAppBundle | null> {
     const row = await this.db
       .selectFrom("space_app_bundles")
