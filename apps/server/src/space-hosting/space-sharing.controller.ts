@@ -98,6 +98,15 @@ export class SpaceSharingController {
     return { delegated: on };
   }
 
+  @Get(":id/shares")
+  @RequirePermission(Actions.SpaceAppCreate)
+  async listShares(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
+    assertEnabled();
+    const p = principalOf(req);
+    const app = await this.loadManaged(id, p);
+    return { shares: await this.space.listShares(app.id) };
+  }
+
   @Post(":id/shares")
   @RequirePermission(Actions.SpaceAppCreate)
   async addShare(@Param("id") id: string, @Req() req: Request): Promise<unknown> {

@@ -15,6 +15,8 @@ import { describeError, useAsync } from "@/lib/use-async";
 import { dateTime, relativeTime } from "@/lib/format";
 import { Badge, Button, ConfirmDialog, ErrorNote, Loading, Panel, Section } from "@/components/ui";
 import { SecretReveal } from "../secret-reveal";
+import { HostingPanel } from "./hosting-panel";
+import type { SpaceVisibility } from "@/lib/space-hosting-api";
 
 interface Pending {
   title: string;
@@ -99,6 +101,12 @@ export default function SpaceAppDetailPage(): JSX.Element {
           </div>
         )}
       </header>
+
+      <HostingPanel
+        appId={id}
+        initialVisibility={(app as { visibility?: SpaceVisibility }).visibility ?? "private"}
+        initialDelegated={(app as { delegated?: boolean }).delegated ?? false}
+      />
 
       {actionError && <ErrorNote>{actionError}</ErrorNote>}
 
