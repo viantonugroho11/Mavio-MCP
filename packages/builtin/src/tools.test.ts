@@ -159,3 +159,25 @@ describe("jots and spaces tools", () => {
     expect((await callBuiltinTool(cfg, "mavio_deploy_space", { name: "ok", files: { "index.html": "x", "../../evil": "y" } })).isError).toBe(true);
   });
 });
+
+describe("browser tools", () => {
+  const cfg: BuiltinToolsConfig = { browser: { enabled: true, allowHosts: ["example.com"], maxBytes: 1000, timeoutMs: 1000 } };
+
+  it("lists the three browser tools when enabled", () => {
+    expect(enabledBuiltinTools(cfg).map((t) => t.name)).toEqual([
+      "mavio_browser_navigate",
+      "mavio_browser_read_text",
+      "mavio_browser_tabs",
+    ]);
+  });
+
+  it("refuses hosts outside the allow-list", async () => {
+    const res = await callBuiltinTool(cfg, "mavio_browser_navigate", { url: "https://evil.test/" });
+    expect(res.isError).toBe(true);
+  });
+
+  it("reads text and lists tabs only after a navigate", async () => {
+    expect((await callBuiltinTool(cfg, "mavio_browser_read_text", {})).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_browser_tabs", {})).result).toEqual({ tabs: [] });
+  });
+});

@@ -191,6 +191,18 @@ const BuiltinConfig = z.object({
       files: BuiltinFiles.optional(),
       jots: BuiltinSite("/data/mavio-jots").optional(),
       spaces: BuiltinSite("/data/mavio-spaces").optional(),
+      /** Fetch-only browser: allowHosts is required when enabled, JavaScript is not run. */
+      browser: z
+        .object({
+          enabled: z.boolean().default(false),
+          allowHosts: z.array(z.string().min(1)).default([]),
+          maxBytes: z.number().int().positive().default(1_048_576),
+          timeoutMs: z.number().int().positive().default(10_000),
+        })
+        .refine((t) => !t.enabled || t.allowHosts.length > 0, {
+          message: "browser needs at least one entry in allowHosts",
+        })
+        .optional(),
     })
     .default({}),
 });

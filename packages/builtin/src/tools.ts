@@ -12,6 +12,7 @@ export interface BuiltinToolsConfig {
   files?: { enabled: boolean; root: string; maxBytes: number };
   jots?: { enabled: boolean; root: string; maxBytes: number };
   spaces?: { enabled: boolean; root: string; maxBytes: number };
+  browser?: { enabled: boolean; allowHosts: string[]; maxBytes: number; timeoutMs: number };
 }
 
 export interface BuiltinToolDefinition {
@@ -32,7 +33,7 @@ const MAX_REDIRECTS = 5;
 const READ = { readOnlyHint: true, destructiveHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: false };
 
-const DEFINITIONS: Record<Exclude<keyof BuiltinToolsConfig, "files" | "jots" | "spaces">, BuiltinToolDefinition> = {
+const DEFINITIONS: Record<Exclude<keyof BuiltinToolsConfig, "files" | "jots" | "spaces" | "browser">, BuiltinToolDefinition> = {
   http_fetch: {
     name: "http_fetch",
     description: "Fetch a URL with GET or HEAD and return status, headers and the body as text. Only hosts on the allow-list are reachable.",
@@ -207,16 +208,58 @@ for (const kind of Object.keys(SITE_DEFINITIONS) as SiteKind[]) {
   for (const t of SITE_DEFINITIONS[kind]) SITE_TOOL_KIND.set(t.name, kind);
 }
 
+/**
+ * Fetch-only browser: pages are downloaded and kept per tab. No JavaScript runs,
+ * so single-page apps render as empty shells. Tabs live in process memory.
+ */
+const BROWSER_DEFINITIONS: BuiltinToolDefinition[] = [
+  {
+    name: "mavio_browser_navigate",
+    description: "Fetch a page into a tab. Only hosts on the allow-list are reachable. JavaScript is not run.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "http or https URL" },
+        tab: { type: "string", description: "Tab name, default 'default'" },
+      },
+      required: ["url"],
+      additionalProperties: false,
+    },
+    annotations: { ...READ, openWorldHint: true },
+  },
+  {
+    name: "mavio_browser_read_text",
+    description: "Visible text of a fetched tab, with tags, scripts and styles removed.",
+    inputSchema: {
+      type: "object",
+      properties: { tab: { type: "string", description: "Tab name, default 'default'" } },
+      additionalProperties: false,
+    },
+    annotations: READ,
+  },
+  {
+    name: "mavio_browser_tabs",
+    description: "List the tabs that hold a fetched page.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: READ,
+  },
+];
+
+const BROWSER_TOOL_NAMES = new Set(BROWSER_DEFINITIONS.map((t) => t.name));
+const BROWSER_MAX_TABS = 20;
+const browserTabs = new Map<string, { url: string; status: number; html: string; fetchedAt: string }>();
+
 /** Tools that are switched on, in a stable order. */
 export function enabledBuiltinTools(config: BuiltinToolsConfig): BuiltinToolDefinition[] {
-  const core = (Object.keys(DEFINITIONS) as Array<Exclude<keyof BuiltinToolsConfig, "files" | "jots" | "spaces">>)
+  const core = (Object.keys(DEFINITIONS) as Array<Exclude<keyof BuiltinToolsConfig, "files" | "jots" | "spaces" | "browser">>)
     .filter((name) => config[name]?.enabled)
     .map((name) => DEFINITIONS[name]);
   const files = config.files?.enabled ? FILES_DEFINITIONS : [];
   const sites = (Object.keys(SITE_KINDS) as SiteKind[])
     .filter((kind) => config[kind]?.enabled)
     .flatMap((kind) => SITE_DEFINITIONS[kind]);
-  return [...core, ...files, ...sites];
+  const browser = config.browser?.enabled ? BROWSER_DEFINITIONS : [];
+  return [...core, ...files, ...sites, ...browser];
 }
 
 export async function callBuiltinTool(
@@ -245,6 +288,9 @@ export async function callBuiltinTool(
         const kind = SITE_TOOL_KIND.get(name);
         const siteCfg = kind ? config[kind] : undefined;
         if (kind && siteCfg?.enabled) return ok(await siteTool(siteCfg, kind, name, args));
+        if (BROWSER_TOOL_NAMES.has(name) && config.browser?.enabled) {
+          return ok(await browserTool(config.browser, name, args));
+        }
         break;
       }
     }
@@ -255,6 +301,63 @@ export async function callBuiltinTool(
     }
     throw err;
   }
+}
+
+async function browserTool(
+  cfg: NonNullable<BuiltinToolsConfig["browser"]>,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const tab = stringArg(args, "tab", false) ?? "default";
+  switch (name) {
+    case "mavio_browser_navigate": {
+      const url = stringArg(args, "url")!;
+      const page = (await httpFetch(cfg, { url })) as { url: string; status: number; headers: Record<string, string>; body: string };
+      const type = page.headers["content-type"] ?? "";
+      if (!/html|text/i.test(type)) throw new ArgumentError(`page is ${type || "unknown type"}, only html or text is read`);
+      browserTabs.delete(tab);
+      browserTabs.set(tab, { url: page.url, status: page.status, html: page.body, fetchedAt: new Date().toISOString() });
+      while (browserTabs.size > BROWSER_MAX_TABS) browserTabs.delete(browserTabs.keys().next().value as string);
+      return { tab, url: page.url, status: page.status, title: htmlTitle(page.body) };
+    }
+    case "mavio_browser_read_text": {
+      const page = browserTabs.get(tab);
+      if (!page) throw new ArgumentError(`no tab named ${tab}; call mavio_browser_navigate first`);
+      const text = htmlToText(page.html);
+      const truncated = text.length > cfg.maxBytes;
+      return { tab, url: page.url, text: truncated ? text.slice(0, cfg.maxBytes) : text, truncated };
+    }
+    case "mavio_browser_tabs":
+      return {
+        tabs: [...browserTabs.entries()].map(([name, p]) => ({ tab: name, url: p.url, status: p.status, fetchedAt: p.fetchedAt })),
+      };
+    default:
+      throw new ArgumentError(`unknown browser tool ${name}`);
+  }
+}
+
+function htmlTitle(html: string): string | undefined {
+  const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  return m ? decodeEntities(m[1]!).trim() : undefined;
+}
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, "&");
+}
+
+function htmlToText(html: string): string {
+  const stripped = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ");
+  return decodeEntities(stripped).replace(/\s+/g, " ").trim();
 }
 
 class ArgumentError extends Error {}
