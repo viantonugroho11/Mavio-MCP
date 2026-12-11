@@ -39,6 +39,7 @@ Every non-trivial architectural decision lives here as an immutable, numbered re
 | [ADR-031](ADR-031-domain-restricted-oidc.md) | Domain-restricted OIDC sign-in (Google Workspace and others) | Proposed |
 | [ADR-032](ADR-032-one-command-install.md) | One-command install and the `mavio` CLI | Proposed |
 | [ADR-033](ADR-033-builtin-tools.md) | Built-in tools (`mavio-builtin`): fetch, files, browser, deploy | Proposed |
+| [ADR-034](ADR-034-space-app-hosting.md) | Space app hosting — serve a registered app's static bundle inside Mavio | Proposed |
 
 ## Template
 New ADRs must follow [`ADR-000-template.md`](ADR-000-template.md).
