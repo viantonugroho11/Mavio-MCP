@@ -4,6 +4,34 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-11
+
+### Added — Space app hosting (ADR-034, slices 1–5)
+- Static app bundles: upload a tar, versioned, one active version per app.
+  Traversal, links, unsupported entry types and zip bombs are refused; the
+  bundle is extracted to a staging folder and renamed into place.
+- Sandboxed serving: apps load in an opaque-origin iframe from signed,
+  per-viewer URLs, with CSP `connect-src 'none'`.
+- Bridge: the page calls `mavio.call` and `mavio.route` through postMessage.
+  Only tools declared in the manifest are callable; `{{vault:…}}` references
+  are refused; 60 calls per minute per viewer and Space.
+- Tool approval modes: read never asks, write defaults to auto, destructive
+  or unlabelled defaults to ask.
+- Sharing: visibility `private` / `org` / `users`, shares per email, access
+  requests with an owner decision (no self-approval).
+- Delegated Spaces: actions run as the owner; raw tool calls are refused
+  (`ACTIONS_ONLY`).
+- Owner panel on the Space app page.
+
+### Fixed
+- `pnpm-lock.yaml` regenerated so `pnpm install --frozen-lockfile` passes;
+  the Vercel docs build failed on the old lockfile.
+
+### Known gaps
+- Principals do not carry an email yet, so email shares, row filters and
+  access requests fail closed.
+- The bridge host does not forward `action` calls to the server yet.
+
 ## [1.7.0] — 2026-12-11
 
 ### Added — Built-in tools (ADR-033, items 1–3)
