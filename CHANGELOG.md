@@ -4,6 +4,17 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-12
+
+### Changed — Builtin site tools renamed
+- Jots are now artifacts: `mavio_deploy_artifact`, `mavio_update_artifact`,
+  `mavio_list_artifacts`, `mavio_list_artifact_files`, `mavio_delete_artifact`.
+  Routes (`/j/<name>/`) and config keys (`jots`) are unchanged.
+- Spaces are now sites: `mavio_deploy_site`, `mavio_update_site`, `mavio_list_sites`,
+  `mavio_list_site_files`, `mavio_delete_site`. Routes (`/s/<name>/`) and config keys
+  (`spaces`) are unchanged.
+- Breaking for clients that call the old `mavio_*_jot` and `mavio_*_space` names.
+
 ## [1.10.0] — 2026-12-12
 
 ### Added — MongoDB, Redis and Kafka sources

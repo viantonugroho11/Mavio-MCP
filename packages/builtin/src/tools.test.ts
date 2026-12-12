@@ -136,27 +136,27 @@ describe("jots and spaces tools", () => {
 
   it("lists the jot and space tools by kind", () => {
     const names = enabledBuiltinTools({ jots: { enabled: true, root: "/", maxBytes: 1 } }).map((t) => t.name);
-    expect(names).toEqual(["mavio_deploy_jot", "mavio_update_jot", "mavio_list_jots", "mavio_list_jot_files", "mavio_delete_jot"]);
+    expect(names).toEqual(["mavio_deploy_artifact", "mavio_update_artifact", "mavio_list_artifacts", "mavio_list_artifact_files", "mavio_delete_artifact"]);
     const spaces = enabledBuiltinTools({ spaces: { enabled: true, root: "/", maxBytes: 1 } }).map((t) => t.name);
-    expect(spaces).toEqual(["mavio_deploy_space", "mavio_update_space", "mavio_list_spaces", "mavio_list_space_files", "mavio_delete_space"]);
+    expect(spaces).toEqual(["mavio_deploy_site", "mavio_update_site", "mavio_list_sites", "mavio_list_site_files", "mavio_delete_site"]);
   });
 
   it("deploys, updates, lists and deletes a jot", async () => {
     const cfg = await sitesConfig();
-    const d = await callBuiltinTool(cfg, "mavio_deploy_jot", { name: "demo", files: { "index.html": "<h1>hi</h1>" } });
+    const d = await callBuiltinTool(cfg, "mavio_deploy_artifact", { name: "demo", files: { "index.html": "<h1>hi</h1>" } });
     expect(d.result).toMatchObject({ name: "demo", url: "/j/demo/" });
-    await callBuiltinTool(cfg, "mavio_update_jot", { name: "demo", files: { "css/a.css": "h1{}" } });
-    const files = await callBuiltinTool(cfg, "mavio_list_jot_files", { name: "demo" });
+    await callBuiltinTool(cfg, "mavio_update_artifact", { name: "demo", files: { "css/a.css": "h1{}" } });
+    const files = await callBuiltinTool(cfg, "mavio_list_artifact_files", { name: "demo" });
     expect((files.result as { files: Array<{ path: string }> }).files.map((f) => f.path).sort()).toEqual(["css/a.css", "index.html"]);
-    expect((await callBuiltinTool(cfg, "mavio_list_jots", {})).result).toEqual({ jots: ["demo"] });
-    expect((await callBuiltinTool(cfg, "mavio_delete_jot", { name: "demo" })).result).toMatchObject({ deleted: true });
+    expect((await callBuiltinTool(cfg, "mavio_list_artifacts", {})).result).toEqual({ artifacts: ["demo"] });
+    expect((await callBuiltinTool(cfg, "mavio_delete_artifact", { name: "demo" })).result).toMatchObject({ deleted: true });
   });
 
   it("rejects bad names, missing index.html and paths that leave the site", async () => {
     const cfg = await sitesConfig();
-    expect((await callBuiltinTool(cfg, "mavio_deploy_jot", { name: "../x", files: { "index.html": "x" } })).isError).toBe(true);
-    expect((await callBuiltinTool(cfg, "mavio_deploy_jot", { name: "ok", files: { "a.txt": "x" } })).isError).toBe(true);
-    expect((await callBuiltinTool(cfg, "mavio_deploy_space", { name: "ok", files: { "index.html": "x", "../../evil": "y" } })).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_deploy_artifact", { name: "../x", files: { "index.html": "x" } })).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_deploy_artifact", { name: "ok", files: { "a.txt": "x" } })).isError).toBe(true);
+    expect((await callBuiltinTool(cfg, "mavio_deploy_site", { name: "ok", files: { "index.html": "x", "../../evil": "y" } })).isError).toBe(true);
   });
 });
 
