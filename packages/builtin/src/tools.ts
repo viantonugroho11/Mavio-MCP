@@ -148,12 +148,12 @@ const FILES_DEFINITIONS: BuiltinToolDefinition[] = [
 const FILES_TOOL_NAMES = new Set(FILES_DEFINITIONS.map((t) => t.name));
 
 /**
- * Jots (static sites at /j/<name>/) and Spaces (sites at /s/<name>/) share one shape:
+ * Artifacts (static sites at /j/<name>/) and Sites (sites at /s/<name>/) share one shape:
  * a folder per site under a root, with deploy / update / list / delete tools.
  */
 const SITE_KINDS = {
-  jots: { one: "jot", many: "jots", route: "j" },
-  spaces: { one: "space", many: "spaces", route: "s" },
+  jots: { one: "artifact", many: "artifacts", route: "j" },
+  spaces: { one: "site", many: "sites", route: "s" },
 } as const;
 type SiteKind = keyof typeof SITE_KINDS;
 
