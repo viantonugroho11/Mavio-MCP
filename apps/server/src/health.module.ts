@@ -1,13 +1,12 @@
 import { Inject, Injectable, Module, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { request } from "undici";
-import pg from "pg";
 import type { ServerDescriptor, ServerStatus } from "@mavio/core";
 import { Registry } from "@mavio/registry";
 import { InvalidationBus } from "@mavio/cache";
+import { openSqlDriver } from "@mavio/import-sql";
+import { pingNosql } from "@mavio/import-nosql";
 import { REGISTRY } from "./registry.module.js";
 import { INVALIDATION_BUS } from "./cache.module.js";
-
-const { Pool } = pg;
 
 const PROBE_INTERVAL_MS = 30_000;
 const PROBE_TIMEOUT_MS = 5_000;
@@ -65,17 +64,17 @@ export class HealthProber implements OnModuleInit, OnModuleDestroy {
         return res.statusCode < 500 ? "healthy" : "degraded";
       }
       if (t.type === "sql") {
-        const pool = new Pool({
-          connectionString: t.dsn,
-          max: 1,
-          connectionTimeoutMillis: PROBE_TIMEOUT_MS,
-        });
+        const driver = await openSqlDriver(t.dialect, t.dsn, { max: 1, connectTimeoutMs: PROBE_TIMEOUT_MS });
         try {
-          await pool.query("SELECT 1");
+          await driver.ping();
           return "healthy";
         } finally {
-          await pool.end().catch(() => undefined);
+          await driver.close().catch(() => undefined);
         }
+      }
+      if (t.type === "mongodb" || t.type === "redis" || t.type === "kafka") {
+        await pingNosql(t, PROBE_TIMEOUT_MS);
+        return "healthy";
       }
       return "unknown";
     } catch {

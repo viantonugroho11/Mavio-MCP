@@ -4,6 +4,38 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-12
+
+### Added — MongoDB, Redis and Kafka sources
+- MongoDB: `find_<collection>` and `count_<collection>` per collection. Filters are
+  equality only; keys starting with `$` or containing `.` are refused. No write path.
+- Redis: `redis_get` (returns the value by type: string, hash, list, set, zset) and
+  `redis_scan` (SCAN, never KEYS). No write path.
+- Kafka: `kafka_list_topics` and `kafka_read_topic`. Reads the first N messages from
+  the beginning using a throwaway consumer group. Offsets are not committed.
+- Endpoints `POST /api/imports/mongodb`, `/redis`, `/kafka`, with the same approval
+  flow as the other import kinds. Health probes for all three.
+- CLI: `mavio import mongodb|redis|kafka`.
+- Console: the Database form now lists MongoDB, Redis and Kafka next to the SQL engines.
+
+### Added — More SQL engines
+- MySQL (`mysql2`) and SQLite (`better-sqlite3`) join PostgreSQL. Pick the engine with
+  `--dialect` in the CLI or the Database field in the console. SQLite takes a file path
+  or `sqlite:///path`.
+- Read-only transactions on each engine: `READ ONLY` on PostgreSQL and MySQL,
+  `query_only` on SQLite.
+
+### Added — stdio environment variables
+- The stdio transport in the MCP import form has an Environment variables field
+  (`KEY=VALUE` per line). The server already accepted `env`; the form now sends it.
+
+### Known gaps
+- MongoDB and Redis were exercised against local servers. SQLite has a local smoke test
+  only. MySQL and Kafka have not been run against a live server or broker.
+- The CLI commands for MongoDB, Redis and Kafka have not been run against a server.
+- Kafka reads spin up a new consumer per call, which is slow on busy clusters.
+- SQLite writes are blocked by the query path, not by a separate permission check.
+
 ## [1.9.0] — 2026-12-11
 
 ### Added — Built-in tools for Files, Jots, Spaces and Browser

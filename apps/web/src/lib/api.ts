@@ -99,7 +99,7 @@ export async function importOpenApi(body: {
 }
 
 export type McpTransport =
-  | { type: "stdio"; command: string; args?: string[] }
+  | { type: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
   | {
       type: "http";
       baseUrl: string;
@@ -249,10 +249,45 @@ export async function listRuns(serverId?: string): Promise<PlaygroundRun[]> {
   return res.json();
 }
 
+type NosqlImportBody = {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  [key: string]: unknown;
+};
+
+async function postNosqlImport(
+  kind: "mongodb" | "redis" | "kafka",
+  body: NosqlImportBody,
+): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
+  const res = await req(`${apiUrl()}/api/imports/${kind}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...authHeaders() },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message ?? `import ${res.status}`);
+  return json;
+}
+
+export function importMongodb(body: NosqlImportBody & { uri: string; database?: string; allowedCollections?: string[] }) {
+  return postNosqlImport("mongodb", body);
+}
+
+export function importRedis(body: NosqlImportBody & { url: string }) {
+  return postNosqlImport("redis", body);
+}
+
+export function importKafka(body: NosqlImportBody & { brokers: string[]; allowedTopics?: string[] }) {
+  return postNosqlImport("kafka", body);
+}
+
 export async function importSql(body: {
   id: string;
   workspaceId: string;
   projectId: string;
+  dialect?: "postgres" | "mysql" | "sqlite";
   dsn: string;
   allowedTables?: string[];
   readOnly?: boolean;

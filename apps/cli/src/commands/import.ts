@@ -53,9 +53,10 @@ export function registerImport(program: Command): void {
 
   cmd
     .command("sql")
-    .description("Introspect a Postgres database and register it as an MCP server")
+    .description("Introspect a SQL database (postgres, mysql, sqlite) and register it as an MCP server")
     .requiredOption("--id <id>", "server id")
-    .requiredOption("--dsn <dsn>", "postgres://user:pass@host:port/db")
+    .option("--dialect <dialect>", "postgres | mysql | sqlite", "postgres")
+    .requiredOption("--dsn <dsn>", "postgres://user:pass@host:port/db, mysql://user:pass@host:port/db or sqlite:///path/file.db")
     .option("--tables <list>", "comma-separated allowlist (default: all)")
     .option("--read-only", "read-only mode", true)
     .option("--workspace <ws>", "workspace id", "default")
@@ -72,6 +73,7 @@ export function registerImport(program: Command): void {
           id: opts.id,
           workspaceId: opts.workspace,
           projectId: opts.project,
+          dialect: opts.dialect,
           dsn: opts.dsn,
           allowedTables: tables,
           readOnly: opts.readOnly !== false,
@@ -84,6 +86,73 @@ export function registerImport(program: Command): void {
       }
       reportImport(opts.id as string, body);
     });
+
+  const nosqlCommand = (name: string, description: string, extra: (c: Command) => Command, path: string, body: (opts: Record<string, string | boolean>) => Record<string, unknown>) => {
+    const c = cmd.command(name).description(description).requiredOption("--id <id>", "server id");
+    extra(c)
+      .option("--workspace <ws>", "workspace id", "default")
+      .option("--project <proj>", "project id", "sandbox")
+      .option("--api <url>", "Mavio admin API base URL", defaultApiUrl())
+      .option("--key <key>", "admin API key")
+      .action(async (opts: Record<string, string | boolean>) => {
+        const key = (opts.key as string | undefined) ?? process.env.MAVIO_ADMIN_API_KEY ?? "";
+        const res = await request(`${opts.api as string}/api/imports/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
+          body: JSON.stringify({
+            id: opts.id,
+            workspaceId: opts.workspace,
+            projectId: opts.project,
+            ...body(opts),
+          }),
+        });
+        const json = (await res.body.json()) as { approvalStatus?: string; toolCount?: number; message?: string };
+        if (res.statusCode >= 400) {
+          console.error(kleur.red("import failed:"), json);
+          process.exit(1);
+        }
+        reportImport(opts.id as string, json);
+      });
+    return c;
+  };
+
+  nosqlCommand(
+    "mongodb",
+    "Introspect a MongoDB database and register find/count tools per collection (read-only)",
+    (c) =>
+      c
+        .requiredOption("--uri <uri>", "mongodb://user:pass@host:27017/db")
+        .option("--database <db>", "database name (default: from uri)")
+        .option("--collections <list>", "comma-separated allowlist (default: all)"),
+    "mongodb",
+    (o) => ({
+      uri: o.uri,
+      database: o.database || undefined,
+      allowedCollections: typeof o.collections === "string" ? o.collections.split(",").map((s) => s.trim()) : undefined,
+    }),
+  );
+
+  nosqlCommand(
+    "redis",
+    "Register a Redis server with get and scan tools (read-only)",
+    (c) => c.requiredOption("--url <url>", "redis://user:pass@host:6379/0"),
+    "redis",
+    (o) => ({ url: o.url }),
+  );
+
+  nosqlCommand(
+    "kafka",
+    "Register a Kafka cluster with list-topics and read-topic tools (read-only)",
+    (c) =>
+      c
+        .requiredOption("--brokers <list>", "comma-separated host:port list")
+        .option("--topics <list>", "comma-separated topic allowlist (default: all)"),
+    "kafka",
+    (o) => ({
+      brokers: String(o.brokers).split(",").map((s) => s.trim()),
+      allowedTopics: typeof o.topics === "string" ? o.topics.split(",").map((s) => s.trim()) : undefined,
+    }),
+  );
 
   cmd
     .command("graphql")

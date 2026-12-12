@@ -26,6 +26,7 @@ import { ApiKeyGuard } from "./auth.guard.js";
 import { RbacGuard } from "./rbac.guard.js";
 import { RateLimitInterceptor } from "./rate-limit.interceptor.js";
 import { SqlDispatcher } from "./sql-dispatcher.js";
+import { NosqlDispatcher } from "./nosql-dispatcher.js";
 import { GraphqlDispatcher } from "./graphql-dispatcher.js";
 import { PluginModule } from "./plugin.module.js";
 import { PluginsController } from "./plugins.controller.js";
@@ -128,6 +129,7 @@ class AppBootstrapService implements OnModuleInit {
     RbacGuard,
     RateLimitInterceptor,
     SqlDispatcher,
+    NosqlDispatcher,
     GraphqlDispatcher,
     HealthProber,
     SseSessionRegistry,

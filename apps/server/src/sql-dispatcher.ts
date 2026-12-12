@@ -1,21 +1,19 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import pg from "pg";
 import type { SqlTransportDescriptor } from "@mavio/core";
-import { dispatchSql, type SqlDispatchMeta } from "@mavio/import-sql";
-
-const { Pool } = pg;
+import { dispatchSql, openSqlDriver, type SqlDispatchMeta, type SqlDriver } from "@mavio/import-sql";
 
 @Injectable()
 export class SqlDispatcher implements OnModuleDestroy {
-  private readonly pools = new Map<string, pg.Pool>();
+  private readonly drivers = new Map<string, Promise<SqlDriver>>();
 
-  private getPool(serverId: string, dsn: string): pg.Pool {
-    let pool = this.pools.get(serverId);
-    if (!pool) {
-      pool = new Pool({ connectionString: dsn, max: 4 });
-      this.pools.set(serverId, pool);
-    }
-    return pool;
+  private getDriver(serverId: string, descriptor: SqlTransportDescriptor): Promise<SqlDriver> {
+    const cached = this.drivers.get(serverId);
+    if (cached) return cached;
+    const opened = openSqlDriver(descriptor.dialect, descriptor.dsn, { max: 4 });
+    // Do not cache a failed open; the next call retries.
+    opened.catch(() => this.drivers.delete(serverId));
+    this.drivers.set(serverId, opened);
+    return opened;
   }
 
   async dispatch(
@@ -24,23 +22,24 @@ export class SqlDispatcher implements OnModuleDestroy {
     meta: SqlDispatchMeta,
     args: Record<string, unknown>,
   ): Promise<unknown> {
-    const pool = this.getPool(serverId, descriptor.dsn);
-    return dispatchSql(pool, meta, args, {
+    const driver = await this.getDriver(serverId, descriptor);
+    return dispatchSql(driver, meta, args, {
       readOnly: descriptor.readOnly ?? true,
       allowedTables: descriptor.allowedTables,
     });
   }
 
   invalidate(serverId: string): void {
-    const pool = this.pools.get(serverId);
-    if (pool) {
-      void pool.end().catch(() => undefined);
-      this.pools.delete(serverId);
+    const driver = this.drivers.get(serverId);
+    if (driver) {
+      void driver.then((d) => d.close()).catch(() => undefined);
+      this.drivers.delete(serverId);
     }
   }
 
   async onModuleDestroy(): Promise<void> {
-    for (const pool of this.pools.values()) await pool.end().catch(() => undefined);
-    this.pools.clear();
+    const all = [...this.drivers.values()];
+    this.drivers.clear();
+    await Promise.all(all.map((p) => p.then((d) => d.close()).catch(() => undefined)));
   }
 }
