@@ -6,7 +6,20 @@ import { Callout, Tabs } from 'nextra/components'
 
 # Installation
 
-Four supported paths, ordered by effort.
+Five supported paths, ordered by effort.
+
+## 0. The `mavio` CLI (recommended)
+
+```bash
+npm i -g mavio-mcp                      # Node 20.11+
+# or: curl -fsSL https://raw.githubusercontent.com/viantonugroho11/Mavio-MCP/main/install.sh | sh
+mavio up                                # needs Docker
+```
+
+Prebuilt images are published per release to GitHub Container Registry:
+`ghcr.io/viantonugroho11/mavio-server` and `ghcr.io/viantonugroho11/mavio-web`.
+
+The paths below build from source.
 
 ## Prerequisites
 
@@ -37,14 +50,14 @@ pnpm --filter @mavio/server start                   # http://localhost:4000
 ## 2. Docker image (single container)
 
 ```bash
-docker build -f deploy/docker/Dockerfile -t mavio-mcp:1.2.0 .
+docker build -f deploy/docker/Dockerfile -t mavio-mcp:1.11.0 .
 
 docker run --rm -p 4000:4000 \
   -e MAVIO_HTTP_PORT=4000 \
   -e MAVIO_CONFIG_PATH=/app/mavio.config.yaml \
   -e MAVIO_ADMIN_API_KEY=change-me \
   -v $(pwd)/mavio.config.yaml:/app/mavio.config.yaml:ro \
-  mavio-mcp:1.2.0
+  mavio-mcp:1.11.0
 ```
 
 ## 3. Docker Compose (full stack)
@@ -78,7 +91,7 @@ docker compose up -d --build
 helm dependency update deploy/helm/mavio-mcp
 helm upgrade --install mavio deploy/helm/mavio-mcp \
   --namespace mavio --create-namespace \
-  --set image.tag=1.2.0 \
+  --set image.tag=1.11.0 \
   --set env.MAVIO_ADMIN_API_KEY=<yours> \
   --set postgres.url=postgres://... \
   --set redis.url=redis://... \
