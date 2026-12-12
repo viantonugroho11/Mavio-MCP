@@ -167,8 +167,23 @@ export function serverStatus(status: string | undefined): { lamp: string; label:
   return SERVER_STATUS[status ?? "unknown"] ?? SERVER_STATUS.unknown!;
 }
 
-export function StatusDot({ status, label }: { status?: string; label?: boolean }): React.JSX.Element {
-  const s = serverStatus(status);
+export function StatusDot({
+  status,
+  label,
+  connection,
+}: {
+  status?: string;
+  label?: boolean;
+  /** Per-user-credential servers: "not_connected" overrides the health label. */
+  connection?: "not_connected" | "connected";
+}): React.JSX.Element {
+  const base = serverStatus(status);
+  const s =
+    connection === "not_connected"
+      ? { ...base, label: "Not connected" }
+      : connection === "connected" && (!status || status === "unknown")
+        ? { ...base, label: "Connected" }
+        : base;
   return (
     <span className="inline-flex items-center gap-2 text-sm text-ink">
       <span className={`lamp ${s.lamp}`} aria-hidden="true" />
@@ -465,7 +480,7 @@ export function Dialog({
         if (e.target === ref.current) onClose();
       }}
       aria-labelledby="dialog-title"
-      className="w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-panel p-0 text-ink shadow-pop"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-rule bg-panel p-0 text-ink shadow-pop"
     >
       {open && (
         <div>

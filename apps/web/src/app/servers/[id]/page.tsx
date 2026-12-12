@@ -4,9 +4,10 @@ import type React from "react";
 import Link from "next/link";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { deleteServer, describeServer, listTraces, type PromptInfo, type ResourceInfo } from "@/lib/api";
+import { deleteServer, describeServer, getMyCredential, listTraces, setUserCredentialSpec, type UserCredentialSpec, type PromptInfo, type ResourceInfo } from "@/lib/api";
 import { describeError, useAsync } from "@/lib/use-async";
 import { FAIL_STAGE_LABEL, dateTime, relativeTime, sourceLabel } from "@/lib/format";
+import { ConnectDialog } from "@/components/connect-dialog";
 import { ToolExplorer } from "@/components/tool-explorer";
 import {
   Badge,
@@ -150,6 +151,12 @@ export default function ServerDetailPage(): React.JSX.Element {
                 ]}
               />
             </Panel>
+            {!!server.metadata?.userCredential && <MyCredential serverId={server.id} />}
+            <CredentialSpecAdmin
+              serverId={server.id}
+              current={server.metadata?.userCredential}
+              onSaved={() => void desc.reload()}
+            />
             <p className="text-xs text-muted">
               Connection settings are fixed at import. To change them, delete the server and import it again.
             </p>
@@ -262,5 +269,91 @@ function PromptList({ prompts }: { prompts: PromptInfo[] }): React.JSX.Element {
         </li>
       ))}
     </ul>
+  );
+}
+
+function MyCredential({ serverId }: { serverId: string }): React.JSX.Element {
+  const status = useAsync(() => getMyCredential(serverId), [serverId]);
+  const [open, setOpen] = useState(false);
+  const connected = status.data?.configured ?? false;
+  return (
+    <Panel className="flex items-center justify-between gap-4 p-5">
+      <div className="space-y-1">
+        <h3 className="text-sm font-medium">Your connection</h3>
+        <p className="text-xs text-muted">
+          {status.error
+            ? status.error
+            : connected
+              ? `You are connected with your own ${status.data?.label ?? "credentials"}.`
+              : `Connect with your own ${status.data?.label ?? "credentials"} to use this server's tools.`}
+        </p>
+      </div>
+      <div className="flex items-center gap-3">
+        {status.data && <Badge>{connected ? "Connected" : "Not connected"}</Badge>}
+        <Button variant={connected ? "secondary" : "primary"} onClick={() => setOpen(true)} disabled={!status.data}>
+          {connected ? "Manage" : "Connect"}
+        </Button>
+      </div>
+      <ConnectDialog serverId={serverId} open={open} onClose={() => setOpen(false)} onChanged={() => void status.reload()} />
+    </Panel>
+  );
+}
+
+/** Admin: make each user supply their own env vars / headers for this server. */
+function CredentialSpecAdmin({
+  serverId,
+  current,
+  onSaved,
+}: {
+  serverId: string;
+  current: UserCredentialSpec | undefined;
+  onSaved: () => void;
+}): React.JSX.Element {
+  const [names, setNames] = useState((current?.fields ?? []).map((f) => f.name).join(", "));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(spec: UserCredentialSpec | null): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await setUserCredentialSpec(serverId, spec);
+      onSaved();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fields = names
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean)
+    .map((name) => ({ name, secret: !/(url|host|endpoint)$/i.test(name) }));
+
+  return (
+    <Panel className="space-y-3 p-5">
+      <h3 className="text-sm font-medium">Require users to connect their own account</h3>
+      <p className="text-xs text-muted">
+        List the env vars (stdio) or headers (http) each user fills in themselves, separated by commas. Clear the list
+        and update to turn this off.
+      </p>
+      <input
+        value={names}
+        onChange={(e) => setNames(e.target.value)}
+        placeholder="GRAFANA_URL, GRAFANA_SERVICE_ACCOUNT_TOKEN"
+        className="field-mono"
+      />
+      <div className="flex gap-2">
+        <Button
+          disabled={busy}
+          onClick={() => void save(fields.length ? { ...current, label: current?.label, fields } : null)}
+        >
+          {current ? "Update" : "Enable"}
+        </Button>
+      </div>
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </Panel>
   );
 }

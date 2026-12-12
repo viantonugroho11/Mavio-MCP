@@ -1,3 +1,4 @@
+import type { UserCredentialSpec } from "./upstream-auth.module.js";
 import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import type { Principal, TransportDescriptor } from "@mavio/core";
@@ -31,6 +32,8 @@ interface ImportOpenApiBody {
    * KrakenD/Keycloak-fronted backend) before every dispatch.
    */
   upstreamOAuthProvider?: string;
+  /** Each user supplies their own key for this server (see UserCredentialSpec). */
+  userCredential?: UserCredentialSpec;
 }
 
 interface ImportSqlBody {
@@ -43,6 +46,8 @@ interface ImportSqlBody {
   readOnly?: boolean;
   tags?: string[];
   upstreamOAuthProvider?: string;
+  /** Each user supplies their own key for this server (see UserCredentialSpec). */
+  userCredential?: UserCredentialSpec;
 }
 
 /** One shape for MongoDB, Redis and Kafka; each kind reads its own fields. */
@@ -58,6 +63,8 @@ interface ImportNosqlBody {
   allowedTopics?: string[];
   tags?: string[];
   upstreamOAuthProvider?: string;
+  /** Each user supplies their own key for this server (see UserCredentialSpec). */
+  userCredential?: UserCredentialSpec;
 }
 
 type NosqlKind = "mongodb" | "redis" | "kafka";
@@ -83,6 +90,8 @@ interface ImportGraphqlBody {
   headers?: Record<string, string>;
   tags?: string[];
   upstreamOAuthProvider?: string;
+  /** Each user supplies their own key for this server (see UserCredentialSpec). */
+  userCredential?: UserCredentialSpec;
 }
 
 interface ImportMcpBody {
@@ -93,12 +102,18 @@ interface ImportMcpBody {
   transport: TransportDescriptor;
   tags?: string[];
   upstreamOAuthProvider?: string;
+  /** Each user supplies their own key for this server (see UserCredentialSpec). */
+  userCredential?: UserCredentialSpec;
 }
 
-function metadataFor(body: { upstreamOAuthProvider?: string }): Record<string, unknown> | undefined {
-  return body.upstreamOAuthProvider
-    ? { upstreamOAuthProvider: body.upstreamOAuthProvider }
-    : undefined;
+function metadataFor(body: {
+  upstreamOAuthProvider?: string;
+  userCredential?: UserCredentialSpec;
+}): Record<string, unknown> | undefined {
+  const meta: Record<string, unknown> = {};
+  if (body.upstreamOAuthProvider) meta.upstreamOAuthProvider = body.upstreamOAuthProvider;
+  if (body.userCredential) meta.userCredential = body.userCredential;
+  return Object.keys(meta).length ? meta : undefined;
 }
 
 @Controller("api/imports")

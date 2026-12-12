@@ -405,6 +405,17 @@ export class RouterService implements OnModuleInit {
     }
 
     const upstream = await this.upstream.resolveForDispatch(principal, descriptor);
+    if (upstream.kind === "credential_required") {
+      return {
+        jsonrpc: "2.0",
+        id: frame.id ?? null,
+        error: {
+          code: -32021,
+          message: `Connect to ${upstream.label} first. Open Servers → ${upstream.serverId} → Connect and add your credentials.`,
+          data: { serverId: upstream.serverId, label: upstream.label },
+        },
+      };
+    }
     if (upstream.kind === "consent_required") {
       return {
         jsonrpc: "2.0",

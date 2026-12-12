@@ -40,6 +40,7 @@ import { MarketplaceController } from "./marketplace.controller.js";
 import { UpstreamAuthModule } from "./upstream-auth.module.js";
 import { UpstreamAuthController } from "./upstream-auth.controller.js";
 import { UpstreamAdminController } from "./upstream-admin.controller.js";
+import { UserCredentialsController } from "./user-credentials.controller.js";
 import { VaultAdminController } from "./vault-admin.controller.js";
 import { EventsController } from "./events.controller.js";
 import { EventDispatcherService } from "./event-dispatcher.service.js";
@@ -111,6 +112,7 @@ class AppBootstrapService implements OnModuleInit {
     MarketplaceController,
     UpstreamAuthController,
     UpstreamAdminController,
+    UserCredentialsController,
     VaultAdminController,
     EventsController,
     TraceController,

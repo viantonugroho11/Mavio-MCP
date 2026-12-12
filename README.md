@@ -65,6 +65,7 @@ Mavio is an **MCP gateway**, not an agent framework, LLM orchestrator or workflo
 - Single-user mode for one person on one machine: no sign-in, console opens on the dashboard.
 - 4-scope RBAC (workspace, project, server, tool), with optional OPA or Cedar.
 - Per-user upstream OAuth vault with envelope encryption and rotatable keys.
+- Per-user API keys and env vars: users connect a server with their own credentials from the console.
 
 **Mavio Space**
 - Register apps that call MCP tools over plain REST on behalf of a user.
