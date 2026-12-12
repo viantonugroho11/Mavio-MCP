@@ -3,10 +3,13 @@ title: Quick Start
 ---
 
 import { Steps, Callout } from 'nextra/components'
+import { ArchitectureDiagram, BuiltinDiagram, SpaceFlowDiagram } from '../../components/Diagrams'
 
 # Quick Start
 
 Get to your first tool call in about 5 minutes.
+
+<ArchitectureDiagram />
 
 <Callout type="info">
   Prereq: **Docker**. Node 20.11+ only if you install with npm.
@@ -58,11 +61,97 @@ curl -s -X POST http://localhost:4000/mcp \
 
 </Steps>
 
-## Optional web console
+## Built-in tools
+
+Besides the backends you import, Mavio serves a set of tools **in-process**. They appear in
+`tools/list` next to your imported tools and every call still goes through the router, so RBAC,
+rate limits and the audit log apply. They are **off until enabled** in `mavio.config.yaml`.
+
+| Tool | Does |
+|---|---|
+| `http_fetch` | GET/HEAD a URL. Needs `allowHosts`; private addresses are blocked |
+| `file_read`, `file_write` | Read or write a text file under a configured files root |
+| `mavio_files_list` · `_stat` · `_read` · `_write` · `_delete` | Manage files in that root (folders are never deleted) |
+| `time` | Current time, optionally in an IANA time zone |
+| `mavio_browser_navigate`, `_read_text`, `_tabs` | Fetch a page from an allow-listed host and read its text (no JavaScript) |
+| `mavio_deploy_artifact` · `_update_` · `_list_` · `_list_artifact_files` · `_delete_` | Publish a static page served at `/j/<name>/` |
+| `mavio_deploy_site` · `_update_` · `_list_` · `_list_site_files` · `_delete_` | Publish a static site served at `/s/<name>/` |
+
+<BuiltinDiagram />
+
+```yaml
+builtin:
+  enabled: true
+  tools:
+    http_fetch: { enabled: true, allowHosts: ["api.example.com"] }
+    file_read: { enabled: true, root: /data/mavio-files }
+```
+
+**Artifacts and sites** let an agent ship something people can open: it calls
+`mavio_deploy_artifact` with a name (a–z, 0–9, hyphen, 1–64 chars) and a set of files that must
+include `index.html`, and gets back a URL under `/j/<name>/`. Sites work the same way under
+`/s/<name>/`. Use an artifact for a single report or page and a site for a small multi-page app.
+
+## Mavio Space (apps)
+
+AI clients speak MCP. **Mavio Space** is for the other callers: ordinary web or backend apps
+that need the same tools over plain REST, **on behalf of a signed-in user**.
+
+<Callout type="info">
+  Space is off by default. Turn it on with `MAVIO_SPACE_ENABLED=true`.
+</Callout>
+
+<SpaceFlowDiagram />
+
+<Steps>
+
+### Register an app
+
+In the console open **Space** and add an app (name, redirect URI). You get a `client_id` and a
+client secret (`mss_…`).
+
+### Send the user to consent
+
+```
+GET /space/oauth/authorize?client_id=…&redirect_uri=…&scope=…&code_challenge=…
+```
+
+It is OAuth 2.1 authorization code with mandatory PKCE. The user sees what the app asks for and
+approves it.
+
+### Exchange the code
 
 ```bash
-pnpm --filter @mavio/web dev                            # http://localhost:3000
+curl -s -X POST http://localhost:4000/space/oauth/token \
+  -d grant_type=authorization_code -d code=… -d code_verifier=… \
+  -d client_id=… -d redirect_uri=…
 ```
+
+You receive an access token (`mst_…`) and a rotating refresh token.
+
+### Call tools as that user
+
+```bash
+curl -s http://localhost:4000/space/v1/tools \
+  -H "authorization: Bearer $MAVIO_SPACE_TOKEN"
+
+curl -s -X POST "http://localhost:4000/space/v1/tools/petstore.getPetById:invoke" \
+  -H "authorization: Bearer $MAVIO_SPACE_TOKEN" \
+  -H "content-type: application/json" \
+  -H "idempotency-key: $(uuidgen)" \
+  -d '{"arguments":{"petId":1}}'
+```
+
+</Steps>
+
+What the app may actually do is the **intersection** of the user's own RBAC, the scopes the user
+granted, and an effect ceiling. Tools labelled `destructive` need admin approval. Every call is
+audited under the user and the app.
+
+## Web console
+
+`mavio up` already starts it at http://localhost:3000. Run `mavio open` to launch it in your
+browser. From source: `pnpm --filter @mavio/web dev`.
 
 ## Smoke test
 
