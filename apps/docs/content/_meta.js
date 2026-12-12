@@ -1,6 +1,11 @@
 export default {
-  index: 'Introduction',
-  'getting-started': 'Getting Started',
+  index: {
+    type: 'page',
+    title: 'Home',
+    display: 'hidden',
+    theme: { layout: 'full', navbar: true, sidebar: false, toc: false, breadcrumb: false, pagination: false, timestamp: false }
+  },
+  'getting-started': { type: 'page', title: 'Docs' },
   concepts: 'Concepts',
   guides: 'Guides',
   security: 'Auth & Security',

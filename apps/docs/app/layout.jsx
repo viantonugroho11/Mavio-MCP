@@ -2,6 +2,7 @@ import { Footer, Layout, Navbar } from 'nextra-theme-docs'
 import { Banner, Head } from 'nextra/components'
 import { getPageMap } from 'nextra/page-map'
 import 'nextra-theme-docs/style.css'
+import './landing.css'
 
 export const metadata = {
   title: {
@@ -11,12 +12,12 @@ export const metadata = {
   description:
     'Mavio-MCP — the all-in-one developer toolkit for the Model Context Protocol. Import OpenAPI, SQL, GraphQL, and MCP servers and republish them as one authenticated MCP endpoint.',
   applicationName: 'Mavio-MCP Docs',
-  metadataBase: new URL('https://mavio-docs.vercel.app')
+  metadataBase: new URL('https://viantonugroho11.github.io/Mavio-MCP/')
 }
 
 const banner = (
-  <Banner storageKey="mavio-1-2-0">
-    Mavio-MCP v1.2.0 — per-principal upstream OAuth vault + Vault Transit KEK is out.
+  <Banner storageKey="mavio-1-11-0">
+    Mavio-MCP v1.11.0 — NoSQL importers, SQL dialects, built-in artifacts and sites tools.
   </Banner>
 )
 

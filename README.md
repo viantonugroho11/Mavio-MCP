@@ -12,7 +12,7 @@ Import OpenAPI, SQL, GraphQL or existing MCP servers. Mavio republishes them as 
 [![Node](https://img.shields.io/badge/node-%E2%89%A520.11-339933?logo=node.js&logoColor=white)](package.json)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-8A2BE2)](https://modelcontextprotocol.io)
 
-[Docs](https://mavio-docs.vercel.app) · [Quick start](#quick-start) · [Features](#features) · [Architecture](docs/architecture/mavio-mcp-architecture.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/viantonugroho11/Mavio-MCP/releases)
+[Docs](https://viantonugroho11.github.io/Mavio-MCP/) · [Quick start](#quick-start) · [Features](#features) · [Architecture](docs/architecture/mavio-mcp-architecture.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/viantonugroho11/Mavio-MCP/releases)
 
 </div>
 
@@ -203,7 +203,7 @@ The rules are in [ADR-031](docs/architecture/adr/ADR-031-domain-restricted-oidc.
 | [UPSTREAM_AUTH](docs/UPSTREAM_AUTH.md) | Per-user upstream OAuth vault |
 | [Architecture](docs/architecture/mavio-mcp-architecture.md) · [ADRs](docs/architecture/adr/README.md) | Design and decisions |
 
-The docs website at **[mavio-docs.vercel.app](https://mavio-docs.vercel.app)** is built from [`apps/docs`](apps/docs).
+The docs website at **[mavio-docs.vercel.app](https://viantonugroho11.github.io/Mavio-MCP/)** is built from [`apps/docs`](apps/docs).
 
 ## Project layout
 

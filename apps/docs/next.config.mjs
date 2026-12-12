@@ -6,8 +6,15 @@ const withNextra = nextra({
   search: { codeblocks: false }
 })
 
+// GitHub Pages serves the site under /<repo>/. The Pages workflow sets
+// DOCS_BASE_PATH=/Mavio-MCP; Vercel and local dev leave it empty.
+const basePath = process.env.DOCS_BASE_PATH || ''
+
 export default withNextra({
   reactStrictMode: true,
-  // Docs site is fully static; safe to export if you prefer `next export`.
-  images: { unoptimized: true }
+  output: 'export',
+  trailingSlash: true,
+  basePath,
+  images: { unoptimized: true },
+  env: { NEXT_PUBLIC_DOCS_BASE_PATH: basePath }
 })

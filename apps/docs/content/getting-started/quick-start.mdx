@@ -8,41 +8,38 @@ import { Steps, Callout } from 'nextra/components'
 
 Get to your first tool call in about 5 minutes.
 
-<Callout type="warning">
-  Prereqs: **Node 20.11+**, **pnpm 9**, **Docker**.
+<Callout type="info">
+  Prereq: **Docker**. Node 20.11+ only if you install with npm.
 </Callout>
 
 <Steps>
 
-### Clone, install, build
+### Install the `mavio` command
 
 ```bash
-git clone https://github.com/viantonugroho11/Mavio-MCP.git
-cd Mavio-MCP
-pnpm install && pnpm build
+npm i -g mavio-mcp
+# or, without Node (macOS / Linux):
+curl -fsSL https://raw.githubusercontent.com/viantonugroho11/Mavio-MCP/main/install.sh | sh
 ```
 
-### Start Postgres + Redis, apply schema
+### Start Mavio
 
 ```bash
-docker compose up -d
-cp .env.example .env && export $(grep -v "^#" .env | xargs)
-pnpm --filter @mavio/registry migrate
+mavio up        # console http://localhost:3000, MCP http://localhost:4000/mcp
 ```
 
-### Start the router
-
-```bash
-cp mavio.config.example.yaml mavio.config.yaml
-pnpm --filter @mavio/server start &                     # http://localhost:4000
-```
+`mavio up` creates `~/.mavio` with a config and generated secrets, starts Postgres, Redis, the
+server and the console, and prints the admin API key once. Add `--single-user` to skip sign-in on
+your own machine. Use `mavio doctor` if something does not start.
 
 ### Import a backend
 
 ```bash
-node apps/cli/dist/index.js import openapi \
-  --id petstore --url https://petstore3.swagger.io/api/v3/openapi.json
+mavio import openapi --id petstore --url https://petstore3.swagger.io/api/v3/openapi.json
+mavio import approve petstore
 ```
+
+Imports wait for admin approval before they are routable.
 
 ### Call a tool
 
