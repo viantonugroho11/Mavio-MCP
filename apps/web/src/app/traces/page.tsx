@@ -1,10 +1,11 @@
 "use client";
 
+import type React from "react";
 import { Suspense } from "react";
 import { TraceList } from "@/components/trace-list";
 import { Loading, PageHeader } from "@/components/ui";
 
-export default function AllTracesPage(): JSX.Element {
+export default function AllTracesPage(): React.JSX.Element {
   return (
     <div>
       <PageHeader

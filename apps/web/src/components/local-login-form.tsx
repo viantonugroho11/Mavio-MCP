@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+
+import type React from "react";import { useState } from "react";
 import { apiUrl } from "@/lib/api";
 
-export function LocalLoginForm({ returnTo }: { returnTo: string }): JSX.Element {
+export function LocalLoginForm({ returnTo }: { returnTo: string }): React.JSX.Element {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);

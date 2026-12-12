@@ -1,3 +1,4 @@
+import type React from "react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
   description: "Connect your AI agents to every tool through one endpoint.",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }): JSX.Element {
+export default function RootLayout({ children }: { children: ReactNode }): React.JSX.Element {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <head>

@@ -1,12 +1,13 @@
 "use client";
 
+import type React from "react";
 import { useState } from "react";
 import { replayTrace } from "@/lib/api";
 import { describeError } from "@/lib/use-async";
 import { Button, CodeBlock, Dialog } from "@/components/ui";
 
 /** Re-sends the recorded client request and shows what came back. */
-export function ReplayButton({ traceId }: { traceId: string }): JSX.Element {
+export function ReplayButton({ traceId }: { traceId: string }): React.JSX.Element {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [result, setResult] = useState<unknown>(null);
 

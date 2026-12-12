@@ -19,12 +19,12 @@
   },
   "dependencies": {
     "@mavio/core": "workspace:*",
-    "undici": "^6.28.1",
-    "ws": "^8.23.0"
+    "undici": "^8.14.1",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@types/ws": "^8.5.12",
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4"
+    "@types/ws": "^8.18.2",
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2"
   }
 }

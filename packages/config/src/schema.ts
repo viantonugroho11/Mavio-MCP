@@ -4,14 +4,14 @@ const StdioTransport = z.object({
   type: z.literal("stdio"),
   command: z.string(),
   args: z.array(z.string()).optional(),
-  env: z.record(z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
   cwd: z.string().optional(),
 });
 
 const HttpTransport = z.object({
   type: z.literal("http"),
   baseUrl: z.string().url(),
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   auth: z
     .union([
       z.object({ type: z.literal("bearer"), secretRef: z.string() }),
@@ -49,7 +49,7 @@ const KafkaTransport = z.object({
 const GraphqlTransport = z.object({
   type: z.literal("graphql"),
   endpoint: z.string().url(),
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   auth: z
     .union([
       z.object({ type: z.literal("bearer"), secretRef: z.string() }),
@@ -145,7 +145,7 @@ const OidcProviderConfig = z
     redirectUri: z.string().url(),
     scopes: z.array(z.string()).default(["openid", "profile", "email"]),
     enabled: z.boolean().default(true),
-    policy: OidcPolicy.default({}),
+    policy: OidcPolicy.prefault({}),
   })
   .refine((p) => !p.policy.requireHostedDomain || p.policy.allowedDomains.length > 0, {
     message: "policy.requireHostedDomain needs at least one entry in policy.allowedDomains",
@@ -225,7 +225,7 @@ const BuiltinConfig = z.object({
         })
         .optional(),
     })
-    .default({}),
+    .prefault({}),
 });
 
 export const MavioConfigSchema = z.object({
@@ -238,7 +238,7 @@ export const MavioConfigSchema = z.object({
   cache: z.object({ url: z.string() }),
   auth: z.object({
     providers: z.array(AuthProvider).default([{ type: "apiKey", id: "default" }]),
-    oidc: OidcConfig.default({}),
+    oidc: OidcConfig.prefault({}),
   }),
   workspaces: z
     .array(
@@ -267,8 +267,8 @@ export const MavioConfigSchema = z.object({
         })
         .optional(),
     })
-    .default({ endpoint: "/mcp" }),
-  builtin: BuiltinConfig.default({}),
+    .prefault({ endpoint: "/mcp" }),
+  builtin: BuiltinConfig.prefault({}),
 });
 
 export type MavioConfig = z.infer<typeof MavioConfigSchema>;

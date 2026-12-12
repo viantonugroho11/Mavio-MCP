@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { listServers, type ServerRow } from "@/lib/api";
@@ -23,7 +24,7 @@ import {
 type StatusFilter = "all" | "healthy" | "attention" | "unknown";
 type SortKey = "id" | "source" | "status" | "checked";
 
-export default function ServersPage(): JSX.Element {
+export default function ServersPage(): React.JSX.Element {
   const { data, error, loading, reload } = useAsync(() => listServers(), []);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");

@@ -23,8 +23,8 @@
     "@mavio/registry": "workspace:*"
   },
   "devDependencies": {
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4",
-    "vitest": "^3.2.6"
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

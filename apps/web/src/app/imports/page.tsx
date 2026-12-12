@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -30,7 +31,7 @@ const TARGET = { workspaceId: "default", projectId: "sandbox" } as const;
 
 type Submit = (fn: () => Promise<string>) => void;
 
-export default function ImportsPage(): JSX.Element {
+export default function ImportsPage(): React.JSX.Element {
   const router = useRouter();
   const [kind, setKind] = useState<Kind>("openapi");
   const [pending, setPending] = useState(false);
@@ -120,7 +121,7 @@ function FormShell({
   pending: boolean;
   label: string;
   children: ReactNode;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <form
       className="grid max-w-2xl gap-4"
@@ -139,7 +140,7 @@ function FormShell({
   );
 }
 
-function ServerIdField({ value, onChange }: { value: string; onChange: (v: string) => void }): JSX.Element {
+function ServerIdField({ value, onChange }: { value: string; onChange: (v: string) => void }): React.JSX.Element {
   return (
     <Field label="Server id" hint="Prefix for its tools, as in id.tool_name. Must be unique.">
       <input value={value} onChange={(e) => onChange(e.target.value)} required placeholder="billing" className="field-mono max-w-xs" />
@@ -147,7 +148,7 @@ function ServerIdField({ value, onChange }: { value: string; onChange: (v: strin
   );
 }
 
-function UpstreamField({ value, onChange }: { value: string; onChange: (v: string) => void }): JSX.Element {
+function UpstreamField({ value, onChange }: { value: string; onChange: (v: string) => void }): React.JSX.Element {
   return (
     <Field label="Upstream OAuth provider (optional)" hint="Per-user token exchange, for example a Keycloak provider id.">
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="keycloak-billing" className="field-mono" />
@@ -166,7 +167,7 @@ function SecretInput({
   onChange: (v: string) => void;
   placeholder?: string;
   required?: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const [show, setShow] = useState(false);
   return (
     <div className="flex gap-2">
@@ -186,7 +187,7 @@ function SecretInput({
   );
 }
 
-function OpenApiForm({ pending, onSubmit }: FormProps): JSX.Element {
+function OpenApiForm({ pending, onSubmit }: FormProps): React.JSX.Element {
   const [id, setId] = useState("");
   const [url, setUrl] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -225,7 +226,7 @@ const DB_OPTIONS = [
 
 type DbValue = (typeof DB_OPTIONS)[number]["value"];
 
-function SqlForm({ pending, onSubmit }: FormProps): JSX.Element {
+function SqlForm({ pending, onSubmit }: FormProps): React.JSX.Element {
   const [id, setId] = useState("");
   const [dialect, setDialect] = useState<DbValue>("postgres");
   const [dsn, setDsn] = useState("");
@@ -328,7 +329,7 @@ function SqlForm({ pending, onSubmit }: FormProps): JSX.Element {
   );
 }
 
-function GraphqlForm({ pending, onSubmit }: FormProps): JSX.Element {
+function GraphqlForm({ pending, onSubmit }: FormProps): React.JSX.Element {
   const [id, setId] = useState("");
   const [endpoint, setEndpoint] = useState("");
   return (
@@ -350,7 +351,7 @@ function GraphqlForm({ pending, onSubmit }: FormProps): JSX.Element {
   );
 }
 
-function McpForm({ pending, onSubmit }: FormProps): JSX.Element {
+function McpForm({ pending, onSubmit }: FormProps): React.JSX.Element {
   const [id, setId] = useState("");
   const [kind, setKind] = useState<"stdio" | "http" | "sse">("stdio");
   const [command, setCommand] = useState("");

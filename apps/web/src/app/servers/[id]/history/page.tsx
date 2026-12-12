@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { diffSnapshots, listSnapshots, type CapabilityDiff, type Snapshot } from "@/lib/api";
@@ -7,7 +8,7 @@ import { describeError, useAsync } from "@/lib/use-async";
 import { dateTime } from "@/lib/format";
 import { Button, ButtonLink, Empty, ErrorNote, Field, Loading, PageHeader, Panel } from "@/components/ui";
 
-export default function CapabilityHistoryPage(): JSX.Element {
+export default function CapabilityHistoryPage(): React.JSX.Element {
   const { id } = useParams<{ id: string }>();
   const snaps = useAsync(() => listSnapshots(id), [id]);
   const [a, setA] = useState("");
@@ -98,7 +99,7 @@ function SnapshotSelect({
   value: string;
   onChange: (v: string) => void;
   snaps: Snapshot[];
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <Field label={label}>
       <select value={value} onChange={(e) => onChange(e.target.value)} className="field-mono">
@@ -113,7 +114,7 @@ function SnapshotSelect({
   );
 }
 
-function DiffColumn({ title, tone, items }: { title: string; tone: string; items: Array<{ name: string }> }): JSX.Element {
+function DiffColumn({ title, tone, items }: { title: string; tone: string; items: Array<{ name: string }> }): React.JSX.Element {
   return (
     <Panel>
       <h3 className={`border-b border-rule px-4 py-2 text-xs font-semibold ${tone}`}>

@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
@@ -11,7 +12,7 @@ import { CommandPalette } from "./command-palette";
 /** Pages that stand alone: sign-in, and the OAuth consent screen an end user lands on from another app. */
 const BARE = (p: string): boolean => p === "/login" || p.startsWith("/space/consent");
 
-export function AppShell({ children }: { children: ReactNode }): JSX.Element {
+export function AppShell({ children }: { children: ReactNode }): React.JSX.Element {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -54,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
   );
 }
 
-function Wordmark(): JSX.Element {
+function Wordmark(): React.JSX.Element {
   return (
     <Link href="/" className="flex items-center gap-2 text-ink" aria-label="Mavio overview">
       <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
@@ -78,7 +79,7 @@ function Sidebar({
   open: boolean;
   onClose: () => void;
   onSearch: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} aria-hidden="true" />}
@@ -159,7 +160,7 @@ function Sidebar({
 }
 
 /** The workspace comes from the signed-in principal. There is no switcher because the API has no workspace list. */
-function WorkspaceLabel(): JSX.Element | null {
+function WorkspaceLabel(): React.JSX.Element | null {
   const me = useMe();
   const ws = isSingleUser() ? "default" : me?.principal.workspaceId;
   if (!ws) return null;
@@ -182,7 +183,7 @@ function useMe(): Me | null {
   return me;
 }
 
-function Account(): JSX.Element | null {
+function Account(): React.JSX.Element | null {
   const me = useMe();
   async function signOut(): Promise<void> {
     await logout();
@@ -218,7 +219,7 @@ function Account(): JSX.Element | null {
   );
 }
 
-function TopBar({ pathname, onMenu, onSearch }: { pathname: string; onMenu: () => void; onSearch: () => void }): JSX.Element {
+function TopBar({ pathname, onMenu, onSearch }: { pathname: string; onMenu: () => void; onSearch: () => void }): React.JSX.Element {
   const trail = crumbs(pathname);
   return (
     <div className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-rule bg-ground/95 px-4 backdrop-blur sm:px-6 lg:px-8">

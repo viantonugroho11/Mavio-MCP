@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { listServers, listTraces, type TraceFailStage } from "@/lib/api";
@@ -22,7 +23,7 @@ const LIMIT = 200;
  * Trace table with filters held in the URL, so a filtered view can be shared.
  * With `serverId` it is scoped to one server; without, it covers all servers.
  */
-export function TraceList({ serverId }: { serverId?: string }): JSX.Element {
+export function TraceList({ serverId }: { serverId?: string }): React.JSX.Element {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, Post, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { parse as parseCookie } from "cookie";
+import { parseCookie } from "cookie";
 import { SpaceRepository } from "@mavio/registry";
 import { SPACE_REPO } from "./rbac.module.js";
 import { SESSION_STORE } from "./session.module.js";

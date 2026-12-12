@@ -297,7 +297,7 @@ export class SpaceHostingController {
   }
 
   /** Serves one file of the active bundle. Public: authorized by the path segment. */
-  @Get("s/:id/app/:key/:sig/*")
+  @Get("s/:id/app/:key/:sig/*rest")
   async serve(
     @Param("id") id: string,
     @Param("key") key: string,
@@ -320,7 +320,8 @@ export class SpaceHostingController {
     if (!bundle) return notFound(res);
 
     const root = path.join(hostingDir(), app.id, String(bundle.version));
-    const rest = (req.params as Record<string, string>)[0] ?? "";
+    const restParam = (req.params as Record<string, string | string[] | undefined>)["rest"];
+    const rest = Array.isArray(restParam) ? restParam.join("/") : (restParam ?? "");
     const file = resolveBundlePath(root, rest);
     if (!file || !existsSync(file) || !statSync(file).isFile()) return notFound(res);
 

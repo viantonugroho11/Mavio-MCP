@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useState } from "react";
 import { describeScope, listMyGrants, revokeMyGrant, type MyGrant } from "@/lib/space-api";
@@ -8,7 +9,7 @@ import { dateTime } from "@/lib/format";
 import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from "@/components/ui";
 
 /** Apps the signed-in user has allowed to act for them. */
-export default function MyGrantsPage(): JSX.Element {
+export default function MyGrantsPage(): React.JSX.Element {
   const { data, error, loading, reload } = useAsync(async () => (await listMyGrants()).grants, []);
   const [target, setTarget] = useState<MyGrant | null>(null);
   const [busy, setBusy] = useState(false);

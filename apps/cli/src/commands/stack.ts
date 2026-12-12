@@ -294,7 +294,7 @@ export function registerStack(program: Command): void {
       const ok = (label: string, pass: boolean, hint = "") =>
         console.log(`${pass ? kleur.green("✓") : kleur.red("✗")} ${label}${!pass && hint ? kleur.dim(`  ${hint}`) : ""}`);
       const nodeMajor = Number(process.versions.node.split(".")[0]);
-      ok(`Node ${process.versions.node}`, nodeMajor >= 20, "Node 20.11 or newer is required");
+      ok(`Node ${process.versions.node}`, nodeMajor >= 22, "Node 22.19 or newer is required");
       const docker = dockerAvailable();
       ok("Docker Compose v2", docker, "install Docker Desktop or the docker compose plugin");
       if (docker) {

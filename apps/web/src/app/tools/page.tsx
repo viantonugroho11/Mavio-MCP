@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useMemo, useState } from "react";
 import { getCapabilities, listServers } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
@@ -7,7 +8,7 @@ import { ToolExplorer, type ToolEntry } from "@/components/tool-explorer";
 import { ButtonLink, Empty, ErrorNote, Loading, Notice, PageHeader } from "@/components/ui";
 
 /** Every tool from every registered server, read from each server's capability snapshot. */
-export default function ToolsPage(): JSX.Element {
+export default function ToolsPage(): React.JSX.Element {
   const [server, setServer] = useState("all");
   const state = useAsync(async () => {
     const servers = await listServers();

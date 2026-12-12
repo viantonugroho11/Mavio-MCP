@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   assignRole,
@@ -45,7 +46,7 @@ function scopeText(s: RoleAssignment["scope"]): string {
   return parts.length ? parts.join(" / ") : "everywhere";
 }
 
-export default function AccessPage(): JSX.Element {
+export default function AccessPage(): React.JSX.Element {
   const principals = useAsync(() => listPrincipals(), []);
   const assignments = useAsync(() => listAssignments(), []);
   const roles = useAsync(() => listRoles(), []);
@@ -320,7 +321,7 @@ export default function AccessPage(): JSX.Element {
   );
 }
 
-function RoleList({ roles }: { roles: Role[] }): JSX.Element {
+function RoleList({ roles }: { roles: Role[] }): React.JSX.Element {
   const [open, setOpen] = useState<string | null>(null);
   if (roles.length === 0) return <Empty title="No roles" />;
   return (
@@ -369,7 +370,7 @@ function CreatePrincipalDialog({
   onClose: () => void;
   onSubmit: (p: Principal) => Promise<boolean>;
   busy: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const [p, setP] = useState<Principal>({ id: "", type: "service", displayName: "", workspaceId: "default" });
   return (
     <Dialog open={open} onClose={onClose} title="New principal">
@@ -426,7 +427,7 @@ function AssignDialog({
   busy: boolean;
   onClose: () => void;
   onSubmit: (body: { principalId: string; roleName: string; workspace?: string; project?: string; server?: string; tool?: string }) => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [form, setForm] = useState({ principalId: "", roleName: "", workspace: "", project: "", server: "", tool: "" });
   const pid = form.principalId || principalId;
   return (

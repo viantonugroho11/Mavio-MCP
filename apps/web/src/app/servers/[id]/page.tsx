@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -24,7 +25,7 @@ import {
 
 type Tab = "tools" | "resources" | "prompts" | "connection" | "activity";
 
-export default function ServerDetailPage(): JSX.Element {
+export default function ServerDetailPage(): React.JSX.Element {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const desc = useAsync(() => describeServer(id), [id]);
@@ -176,7 +177,7 @@ export default function ServerDetailPage(): JSX.Element {
   );
 }
 
-function Activity({ serverId }: { serverId: string }): JSX.Element {
+function Activity({ serverId }: { serverId: string }): React.JSX.Element {
   const traces = useAsync(() => listTraces({ server: serverId, limit: 20 }), [serverId]);
   if (traces.loading) return <Loading label="Loading activity" />;
   if (traces.error) return <ErrorNote onRetry={() => void traces.reload()}>{traces.error}</ErrorNote>;
@@ -221,7 +222,7 @@ function Activity({ serverId }: { serverId: string }): JSX.Element {
   );
 }
 
-function ResourceList({ resources }: { resources: ResourceInfo[] }): JSX.Element {
+function ResourceList({ resources }: { resources: ResourceInfo[] }): React.JSX.Element {
   if (resources.length === 0) return <Empty title="No resources">This server does not expose MCP resources.</Empty>;
   return (
     <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-panel">
@@ -239,7 +240,7 @@ function ResourceList({ resources }: { resources: ResourceInfo[] }): JSX.Element
   );
 }
 
-function PromptList({ prompts }: { prompts: PromptInfo[] }): JSX.Element {
+function PromptList({ prompts }: { prompts: PromptInfo[] }): React.JSX.Element {
   if (prompts.length === 0) return <Empty title="No prompts">This server does not expose MCP prompts.</Empty>;
   return (
     <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-panel">

@@ -11,17 +11,17 @@
     "clean": "rimraf .next"
   },
   "dependencies": {
-    "next": "^15.5.24",
-    "nextra": "4.2.17",
-    "nextra-theme-docs": "4.2.17",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "next": "^16.5.1",
+    "nextra": "4.6.1",
+    "nextra-theme-docs": "4.6.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
-    "@types/react": "^18.3.5",
-    "@types/react-dom": "^18.3.0",
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4"
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "rimraf": "^6.1.4",
+    "typescript": "^6.0.3"
   }
 }

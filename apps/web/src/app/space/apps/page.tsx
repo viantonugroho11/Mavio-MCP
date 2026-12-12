@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { createSpaceApp, listSpaceApps, type SpaceApp, type SpaceAppType } from "@/lib/space-api";
@@ -16,7 +17,7 @@ const split = (s: string): string[] =>
 
 const SCOPE_HELP = "tools:read, server:<id>, tool:<server>.<tool>, effect:read, effect:write, effect:destructive";
 
-export default function SpaceAppsPage(): JSX.Element {
+export default function SpaceAppsPage(): React.JSX.Element {
   const { data, error, loading, reload } = useAsync(() => listSpaceApps(), []);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ app: SpaceApp; clientSecret?: string } | null>(null);
@@ -125,7 +126,7 @@ function CreateAppDialog({
   open: boolean;
   onClose: () => void;
   onCreated: (r: { app: SpaceApp; clientSecret?: string }) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [form, setForm] = useState({ name: "", type: "confidential" as SpaceAppType, redirectUris: "", scopes: "tools:read effect:read" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

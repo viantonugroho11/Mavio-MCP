@@ -1,3 +1,17 @@
 packages:
   - "apps/*"
   - "packages/*"
+minimumReleaseAgeExclude:
+  - postcss@8.5.35
+allowBuilds:
+  esbuild: true
+  protobufjs: true
+overrides:
+  "@xmldom/xmldom": "^0.9.12"
+  fast-uri: "^3.1.6"
+  multer: "^2.3.0"
+  "postcss@>=8.5.0": "^8.5.18"
+  "postcss@<8.5.0": "^8.5.18"
+  # nextra 4.6 schemas break under zod >=4.2 (children validation); keep its own zod 4.1.
+  "nextra>zod": "4.1.13"
+  "nextra-theme-docs>zod": "4.1.13"

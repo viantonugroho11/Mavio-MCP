@@ -1,8 +1,8 @@
-import { Issuer, type Client } from "openid-client";
+import { allowInsecureRequests, discovery, type Configuration } from "openid-client";
 import type { OidcProvider, OidcProviderRepository } from "@mavio/registry";
 
 interface Cached {
-  client: Client;
+  client: Configuration;
   fetchedAt: number;
 }
 
@@ -24,7 +24,7 @@ export class OidcClientCache {
     return this.repo.get(id);
   }
 
-  async getClient(provider: OidcProvider): Promise<Client> {
+  async getClient(provider: OidcProvider): Promise<Configuration> {
     const secret = process.env[provider.clientSecretRef];
     if (!secret) {
       throw new Error(
@@ -35,13 +35,19 @@ export class OidcClientCache {
     if (cached && Date.now() - cached.fetchedAt < this.ttlMs) {
       return cached.client;
     }
-    const issuer = await Issuer.discover(provider.issuerUrl);
-    const client = new issuer.Client({
-      client_id: provider.clientId,
-      client_secret: secret,
-      redirect_uris: [provider.redirectUri],
-      response_types: ["code"],
-    });
+    const issuerUrl = new URL(provider.issuerUrl);
+    const client = await discovery(
+      issuerUrl,
+      provider.clientId,
+      {
+        client_secret: secret,
+        redirect_uris: [provider.redirectUri],
+        response_types: ["code"],
+      },
+      undefined,
+      // Local dev IdPs (e.g. Keycloak on http://localhost) are plain HTTP.
+      issuerUrl.protocol === "http:" ? { execute: [allowInsecureRequests] } : undefined,
+    );
     this.cache.set(provider.id, { client, fetchedAt: Date.now() });
     return client;
   }

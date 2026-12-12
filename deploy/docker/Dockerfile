@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 
 RUN corepack enable
@@ -13,7 +13,7 @@ RUN pnpm --filter @mavio/server... build
 # Deploy prunes down to server-only production tree
 RUN pnpm --filter @mavio/server --prod deploy /out
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
 
 COPY --from=build --chown=node:node /out /app

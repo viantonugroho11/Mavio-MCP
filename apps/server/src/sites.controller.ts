@@ -18,22 +18,22 @@ export class SitesController {
 
   @Get("j/:name")
   jotRoot(@Req() req: Request, @Res() res: Response): Promise<void> {
-    return this.serve("jots", req.params.name!, "", req, res);
+    return this.serve("jots", String(req.params.name), "", req, res);
   }
 
-  @Get("j/:name/*")
+  @Get("j/:name/*rest")
   jotFile(@Req() req: Request, @Res() res: Response): Promise<void> {
-    return this.serve("jots", req.params.name!, req.params[0] ?? "", req, res);
+    return this.serve("jots", String(req.params.name), wildcardPath(req.params["rest"]), req, res);
   }
 
   @Get("s/:name")
   spaceRoot(@Req() req: Request, @Res() res: Response): Promise<void> {
-    return this.serve("spaces", req.params.name!, "", req, res);
+    return this.serve("spaces", String(req.params.name), "", req, res);
   }
 
-  @Get("s/:name/*")
+  @Get("s/:name/*rest")
   spaceFile(@Req() req: Request, @Res() res: Response): Promise<void> {
-    return this.serve("spaces", req.params.name!, req.params[0] ?? "", req, res);
+    return this.serve("spaces", String(req.params.name), wildcardPath(req.params["rest"]), req, res);
   }
 
   private async serve(
@@ -70,4 +70,9 @@ export class SitesController {
       if (!res.headersSent) res.status(404).type("text/plain").send("not found");
     }
   }
+}
+
+/** Express 5 returns a wildcard capture as an array of path segments. */
+function wildcardPath(v: string | string[] | undefined): string {
+  return Array.isArray(v) ? v.join("/") : (v ?? "");
 }

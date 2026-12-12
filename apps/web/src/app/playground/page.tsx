@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -9,7 +10,7 @@ import { exampleFromSchema, relativeTime } from "@/lib/format";
 import { SchemaTree } from "@/components/schema-tree";
 import { Badge, Button, CodeBlock, ErrorNote, Field, Loading, PageHeader, Panel, Spinner } from "@/components/ui";
 
-export default function PlaygroundPage(): JSX.Element {
+export default function PlaygroundPage(): React.JSX.Element {
   return (
     <Suspense fallback={<Loading label="Loading playground" />}>
       <Playground />
@@ -31,7 +32,7 @@ function toolFailed(response: unknown): boolean {
   return r.isError === true || r.error !== undefined;
 }
 
-function Playground(): JSX.Element {
+function Playground(): React.JSX.Element {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();

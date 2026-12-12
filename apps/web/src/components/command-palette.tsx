@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { listServers, type ServerRow } from "@/lib/api";
@@ -15,7 +16,7 @@ interface Entry {
 }
 
 /** Cmd/Ctrl+K: jump to any page or registered server. Servers load the first time it opens. */
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
+export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }): React.JSX.Element {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);

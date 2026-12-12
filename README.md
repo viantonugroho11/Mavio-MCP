@@ -9,7 +9,7 @@ Import OpenAPI, SQL, GraphQL or existing MCP servers. Mavio republishes them as 
 [![CI](https://github.com/viantonugroho11/Mavio-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/viantonugroho11/Mavio-MCP/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/viantonugroho11/Mavio-MCP?sort=semver)](https://github.com/viantonugroho11/Mavio-MCP/releases)
 [![License](https://img.shields.io/github/license/viantonugroho11/Mavio-MCP)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A520.11-339933?logo=node.js&logoColor=white)](package.json)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.19-339933?logo=node.js&logoColor=white)](package.json)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-8A2BE2)](https://modelcontextprotocol.io)
 
 [Docs](https://viantonugroho11.github.io/Mavio-MCP/) · [Quick start](#quick-start) · [Features](#features) · [Architecture](docs/architecture/mavio-mcp-architecture.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/viantonugroho11/Mavio-MCP/releases)
@@ -80,7 +80,7 @@ The full list with config flags is in **[docs/FEATURES.md](docs/FEATURES.md)**.
 
 ## Quick start
 
-Requires **Docker**. Install the `mavio` command with npm (Node 20.11+):
+Requires **Docker**. Install the `mavio` command with npm (Node 22.19+):
 
 ```bash
 npm i -g mavio-mcp

@@ -22,13 +22,13 @@
   "dependencies": {
     "@mavio/core": "workspace:*",
     "@mavio/rbac": "workspace:*",
-    "kysely": "^0.28.17",
-    "pg": "^8.12.0"
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.11.6",
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4",
-    "vitest": "^4.1.11"
+    "@types/pg": "^8.23.1",
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

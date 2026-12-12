@@ -1,11 +1,12 @@
 "use client";
 
+import type React from "react";
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
 import { TraceList } from "@/components/trace-list";
 import { ButtonLink, Loading, PageHeader } from "@/components/ui";
 
-export default function ServerTracesPage(): JSX.Element {
+export default function ServerTracesPage(): React.JSX.Element {
   const { id } = useParams<{ id: string }>();
   return (
     <div>

@@ -2,7 +2,7 @@
 #   MAVIO_API_URL           API URL the browser uses (default http://localhost:4000)
 #   MAVIO_INTERNAL_API_URL  API URL the console server uses (e.g. http://server:4000)
 #   MAVIO_AUTH_MODE         single | multi
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable
 
@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @mavio/web... build
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
 
 COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
