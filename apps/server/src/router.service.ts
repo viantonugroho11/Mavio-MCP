@@ -39,6 +39,8 @@ import { ToolSearchIndex, type SearchHit, type SearchOptions, type SearchableToo
 import { MetaToolArgumentError, isDiscoveryTool, runDiscoveryTool, type DiscoveryDeps } from "./meta-tools/discovery.js";
 import { METRICS } from "./observability.module.js";
 import { SqlDispatcher } from "./sql-dispatcher.js";
+import { NosqlDispatcher } from "./nosql-dispatcher.js";
+import type { NosqlMeta } from "@mavio/import-nosql";
 import { GraphqlDispatcher } from "./graphql-dispatcher.js";
 import { AuditService } from "./audit.module.js";
 import {
@@ -76,6 +78,7 @@ export class RouterService implements OnModuleInit {
     @Inject(REDIS) redis: Redis,
     @Inject(METRICS) private readonly metrics: MavioMetrics,
     private readonly sql: SqlDispatcher,
+    private readonly nosql: NosqlDispatcher,
     private readonly graphql: GraphqlDispatcher,
     private readonly audit: AuditService,
     @Inject(UPSTREAM_TOKEN_SERVICE) private readonly upstream: UpstreamTokenService,
@@ -561,6 +564,16 @@ export class RouterService implements OnModuleInit {
     }
     if (descriptor.transport.type === "sql" && sqlMeta) {
       const result = await this.sql.dispatch(descriptor.id, descriptor.transport, sqlMeta, args);
+      return { result, isError: false };
+    }
+    const nosqlMeta = schema["x-mavio-nosql"] as NosqlMeta | undefined;
+    if (nosqlMeta && ["mongodb", "redis", "kafka"].includes(descriptor.transport.type)) {
+      const result = await this.nosql.dispatch(
+        descriptor.id,
+        descriptor.transport as Parameters<NosqlDispatcher["dispatch"]>[1],
+        nosqlMeta,
+        args,
+      );
       return { result, isError: false };
     }
     if (descriptor.transport.type === "graphql" && graphqlMeta) {

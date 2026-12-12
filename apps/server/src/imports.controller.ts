@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Inject, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import type { Principal, TransportDescriptor } from "@mavio/core";
 import { Actions } from "@mavio/rbac";
 import { Registry } from "@mavio/registry";
 import { TransportManager } from "@mavio/transport";
 import { buildBlueprint, loadOpenApi } from "@mavio/import-openapi";
-import { importPostgres } from "@mavio/import-sql";
+import { importSql, SQL_DIALECTS, type SqlDialect } from "@mavio/import-sql";
+import { importKafka, importMongo, importRedis } from "@mavio/import-nosql";
 import { importGraphql } from "@mavio/import-graphql";
 import { importMcp } from "@mavio/import-mcp";
 import { MavioMetrics } from "@mavio/observability";
@@ -36,11 +37,42 @@ interface ImportSqlBody {
   id: string;
   workspaceId: string;
   projectId: string;
+  dialect?: SqlDialect;
   dsn: string;
   allowedTables?: string[];
   readOnly?: boolean;
   tags?: string[];
   upstreamOAuthProvider?: string;
+}
+
+/** One shape for MongoDB, Redis and Kafka; each kind reads its own fields. */
+interface ImportNosqlBody {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  uri?: string;
+  database?: string;
+  allowedCollections?: string[];
+  url?: string;
+  brokers?: string[];
+  allowedTopics?: string[];
+  tags?: string[];
+  upstreamOAuthProvider?: string;
+}
+
+type NosqlKind = "mongodb" | "redis" | "kafka";
+
+function nosqlTransport(kind: NosqlKind, b: ImportNosqlBody): TransportDescriptor {
+  if (kind === "mongodb") {
+    if (!b.uri) throw new BadRequestException("uri is required");
+    return { type: "mongodb", uri: b.uri, database: b.database, allowedCollections: b.allowedCollections };
+  }
+  if (kind === "redis") {
+    if (!b.url) throw new BadRequestException("url is required");
+    return { type: "redis", url: b.url };
+  }
+  if (!b.brokers?.length) throw new BadRequestException("brokers is required");
+  return { type: "kafka", brokers: b.brokers, allowedTopics: b.allowedTopics };
 }
 
 interface ImportGraphqlBody {
@@ -107,6 +139,14 @@ export class ImportsController {
     }
   }
 
+  private sqlDialectOf(body: { dialect?: string }): SqlDialect {
+    const dialect = body.dialect ?? "postgres";
+    if (!(SQL_DIALECTS as readonly string[]).includes(dialect)) {
+      throw new BadRequestException(`dialect must be one of ${SQL_DIALECTS.join(", ")}`);
+    }
+    return dialect as SqlDialect;
+  }
+
   private principalOf(req: Request): Principal | undefined {
     return (req as Request & { principal?: Principal }).principal;
   }
@@ -152,6 +192,7 @@ export class ImportsController {
     @Body() body: ImportSqlBody,
     @Req() req: Request,
   ): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
+    const dialect = this.sqlDialectOf(body);
     return this.trackImport("sql", req, body.id, async () => {
       const submitted = await this.registry.register({
         id: body.id,
@@ -161,13 +202,57 @@ export class ImportsController {
         sourceType: "sql",
         transport: {
           type: "sql",
-          dialect: "postgres",
+          dialect,
           dsn: body.dsn,
           allowedTables: body.allowedTables ?? [],
           readOnly: body.readOnly ?? true,
         },
         tags: body.tags,
         metadata: { ...(metadataFor(body) ?? {}), importSpec: { kind: "sql", body } },
+        submittedBy: this.principalOf(req)?.id,
+      });
+      return {
+        ok: true as const,
+        approvalStatus: submitted.approvalStatus ?? "pending",
+        snapshotDeferred: true as const,
+      };
+    });
+  }
+
+  @Post("mongodb")
+  @RequirePermission(Actions.ServerImportSubmit)
+  async importMongodb(@Body() body: ImportNosqlBody, @Req() req: Request): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
+    return this.registerNosql("mongodb", req, body);
+  }
+
+  @Post("redis")
+  @RequirePermission(Actions.ServerImportSubmit)
+  async importRedis(@Body() body: ImportNosqlBody, @Req() req: Request): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
+    return this.registerNosql("redis", req, body);
+  }
+
+  @Post("kafka")
+  @RequirePermission(Actions.ServerImportSubmit)
+  async importKafka(@Body() body: ImportNosqlBody, @Req() req: Request): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
+    return this.registerNosql("kafka", req, body);
+  }
+
+  private registerNosql(
+    kind: NosqlKind,
+    req: Request,
+    body: ImportNosqlBody,
+  ): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
+    const transport = nosqlTransport(kind, body);
+    return this.trackImport(kind, req, body.id, async () => {
+      const submitted = await this.registry.register({
+        id: body.id,
+        workspaceId: body.workspaceId,
+        projectId: body.projectId,
+        name: body.id,
+        sourceType: kind,
+        transport,
+        tags: body.tags,
+        metadata: { ...(metadataFor(body) ?? {}), importSpec: { kind, body } },
         submittedBy: this.principalOf(req)?.id,
       });
       return {
@@ -232,7 +317,7 @@ export class ImportsController {
 
   private async runBlueprint(
     kind: string,
-    body: ImportOpenApiBody | ImportSqlBody | ImportGraphqlBody | ImportMcpBody,
+    body: ImportOpenApiBody | ImportSqlBody | ImportGraphqlBody | ImportMcpBody | ImportNosqlBody,
   ): Promise<{
     serverName: string;
     serverVersion: string;
@@ -257,13 +342,14 @@ export class ImportsController {
     }
     if (kind === "sql") {
       const b = body as ImportSqlBody;
-      const bp = await importPostgres({ dsn: b.dsn, allowedTables: b.allowedTables });
+      const dialect = this.sqlDialectOf(b);
+      const bp = await importSql({ dialect, dsn: b.dsn, allowedTables: b.allowedTables });
       return {
         serverName: bp.serverName,
         serverVersion: bp.serverVersion,
         transport: {
           type: "sql",
-          dialect: "postgres",
+          dialect,
           dsn: b.dsn,
           allowedTables: bp.allowedTables,
           readOnly: b.readOnly ?? true,
@@ -272,6 +358,24 @@ export class ImportsController {
           tools: bp.tools,
           serverInfo: { name: bp.serverName, version: bp.serverVersion },
         },
+        toolCount: bp.tools.length,
+      };
+    }
+    if (kind === "mongodb" || kind === "redis" || kind === "kafka") {
+      const b = body as ImportNosqlBody;
+      const transport = nosqlTransport(kind, b);
+      const bp =
+        transport.type === "mongodb"
+          ? await importMongo({ uri: transport.uri, database: transport.database, allowedCollections: transport.allowedCollections })
+          : transport.type === "redis"
+            ? await importRedis({ url: transport.url })
+            : await importKafka({ brokers: b.brokers ?? [], allowedTopics: b.allowedTopics });
+      const version = new Date().toISOString();
+      return {
+        serverName: bp.serverName,
+        serverVersion: version,
+        transport,
+        capabilities: { tools: bp.tools, serverInfo: { name: bp.serverName, version } },
         toolCount: bp.tools.length,
       };
     }

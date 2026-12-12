@@ -2,7 +2,7 @@ export type ServerId = string;
 export type WorkspaceId = string;
 export type ProjectId = string;
 
-export type TransportKind = "stdio" | "http" | "sse" | "ws" | "sql" | "graphql" | "builtin";
+export type TransportKind = "stdio" | "http" | "sse" | "ws" | "sql" | "graphql" | "builtin" | "mongodb" | "redis" | "kafka";
 
 export interface StdioTransportDescriptor {
   type: "stdio";
@@ -21,7 +21,7 @@ export interface HttpTransportDescriptor {
 
 export interface SqlTransportDescriptor {
   type: "sql";
-  dialect: "postgres";
+  dialect: "postgres" | "mysql" | "sqlite";
   dsn: string;
   allowedTables?: string[];
   readOnly?: boolean;
@@ -69,7 +69,28 @@ export type TransportDescriptor =
   | SqlTransportDescriptor
   | GraphqlTransportDescriptor
   | StreamableHttpTransportDescriptor
-  | BuiltinTransportDescriptor;
+  | BuiltinTransportDescriptor
+  | MongoTransportDescriptor
+  | RedisTransportDescriptor
+  | KafkaTransportDescriptor;
+
+export interface MongoTransportDescriptor {
+  type: "mongodb";
+  uri: string;
+  database?: string;
+  allowedCollections?: string[];
+}
+
+export interface RedisTransportDescriptor {
+  type: "redis";
+  url: string;
+}
+
+export interface KafkaTransportDescriptor {
+  type: "kafka";
+  brokers: string[];
+  allowedTopics?: string[];
+}
 
 /** MCP tool annotations (spec 2025-03-26). All fields are hints, not guarantees. */
 export interface ToolAnnotations {
@@ -100,7 +121,7 @@ export interface ServerDescriptor {
   projectId: ProjectId;
   name: string;
   transport: TransportDescriptor;
-  sourceType: "openapi" | "sql" | "graphql" | "mcp" | "native" | "builtin";
+  sourceType: "openapi" | "sql" | "graphql" | "mcp" | "native" | "builtin" | "mongodb" | "redis" | "kafka";
   tags?: string[];
   version?: string;
   metadata?: Record<string, unknown>;

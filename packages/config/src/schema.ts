@@ -22,10 +22,28 @@ const HttpTransport = z.object({
 
 const SqlTransport = z.object({
   type: z.literal("sql"),
-  dialect: z.literal("postgres"),
+  dialect: z.enum(["postgres", "mysql", "sqlite"]),
   dsn: z.string(),
   allowedTables: z.array(z.string()).optional(),
   readOnly: z.boolean().default(true),
+});
+
+const MongoTransport = z.object({
+  type: z.literal("mongodb"),
+  uri: z.string(),
+  database: z.string().optional(),
+  allowedCollections: z.array(z.string()).optional(),
+});
+
+const RedisTransport = z.object({
+  type: z.literal("redis"),
+  url: z.string(),
+});
+
+const KafkaTransport = z.object({
+  type: z.literal("kafka"),
+  brokers: z.array(z.string()).min(1),
+  allowedTopics: z.array(z.string()).optional(),
 });
 
 const GraphqlTransport = z.object({
@@ -45,6 +63,9 @@ const Transport = z.discriminatedUnion("type", [
   HttpTransport,
   SqlTransport,
   GraphqlTransport,
+  MongoTransport,
+  RedisTransport,
+  KafkaTransport,
 ]);
 
 const OpenApiSource = z.object({

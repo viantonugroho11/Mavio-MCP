@@ -3,7 +3,16 @@
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { importGraphqlEndpoint, importMcp, importOpenApi, importSql, type McpTransport } from "@/lib/api";
+import {
+  importGraphqlEndpoint,
+  importKafka,
+  importMcp,
+  importMongodb,
+  importOpenApi,
+  importRedis,
+  importSql,
+  type McpTransport,
+} from "@/lib/api";
 import { describeError } from "@/lib/use-async";
 import { Button, ErrorNote, Field, Notice, PageHeader, Panel } from "@/components/ui";
 
@@ -11,7 +20,7 @@ type Kind = "openapi" | "sql" | "graphql" | "mcp";
 
 const KINDS: Array<{ value: Kind; label: string; detail: string }> = [
   { value: "openapi", label: "OpenAPI", detail: "Each operation in a spec becomes a tool." },
-  { value: "sql", label: "PostgreSQL", detail: "Query tables you allow, read-only by default." },
+  { value: "sql", label: "Database", detail: "PostgreSQL, MySQL, SQLite, MongoDB, Redis or Kafka. Read-only by default." },
   { value: "graphql", label: "GraphQL", detail: "Queries and mutations from introspection." },
   { value: "mcp", label: "MCP server", detail: "Mirror an existing server over stdio, HTTP or SSE." },
 ];
@@ -205,35 +214,116 @@ function OpenApiForm({ pending, onSubmit }: FormProps): JSX.Element {
   );
 }
 
+const DB_OPTIONS = [
+  { value: "postgres", label: "PostgreSQL", group: "sql", placeholder: "postgres://user:password@host:5432/db" },
+  { value: "mysql", label: "MySQL", group: "sql", placeholder: "mysql://user:password@host:3306/db" },
+  { value: "sqlite", label: "SQLite", group: "sql", placeholder: "sqlite:///absolute/path/to/file.db" },
+  { value: "mongodb", label: "MongoDB", group: "mongodb", placeholder: "mongodb://user:password@host:27017/db" },
+  { value: "redis", label: "Redis", group: "redis", placeholder: "redis://user:password@host:6379/0" },
+  { value: "kafka", label: "Kafka", group: "kafka", placeholder: "" },
+] as const;
+
+type DbValue = (typeof DB_OPTIONS)[number]["value"];
+
 function SqlForm({ pending, onSubmit }: FormProps): JSX.Element {
   const [id, setId] = useState("");
+  const [dialect, setDialect] = useState<DbValue>("postgres");
   const [dsn, setDsn] = useState("");
   const [tables, setTables] = useState("");
   const [readOnly, setReadOnly] = useState(true);
+  const [database, setDatabase] = useState("");
+  const [collections, setCollections] = useState("");
+  const [brokers, setBrokers] = useState("");
+  const [topics, setTopics] = useState("");
+  const current = DB_OPTIONS.find((o) => o.value === dialect) ?? DB_OPTIONS[0];
+  const list = (text: string) => text.split(",").map((x) => x.trim()).filter(Boolean);
+
   return (
     <FormShell
       pending={pending}
-      label="Import PostgreSQL"
+      label={`Import ${current.label}`}
       onSubmit={() =>
         onSubmit(async () => {
-          const allowedTables = tables.trim() ? tables.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
-          await importSql({ id, ...TARGET, dsn, allowedTables, readOnly });
+          if (current.group === "sql") {
+            const allowedTables = tables.trim() ? list(tables) : undefined;
+            await importSql({ id, ...TARGET, dialect: dialect as "postgres" | "mysql" | "sqlite", dsn, allowedTables, readOnly });
+          } else if (dialect === "mongodb") {
+            await importMongodb({
+              id,
+              ...TARGET,
+              uri: dsn,
+              database: database.trim() || undefined,
+              allowedCollections: collections.trim() ? list(collections) : undefined,
+            });
+          } else if (dialect === "redis") {
+            await importRedis({ id, ...TARGET, url: dsn });
+          } else {
+            await importKafka({ id, ...TARGET, brokers: list(brokers), allowedTopics: topics.trim() ? list(topics) : undefined });
+          }
           return `Submitted ${id}`;
         })
       }
     >
       <ServerIdField value={id} onChange={setId} />
-      <Field label="Connection string" hint="Contains a password, so it is hidden by default.">
-        <SecretInput value={dsn} onChange={setDsn} required placeholder="postgres://user:password@host:5432/db" />
+      <Field label="Database">
+        <select value={dialect} onChange={(e) => setDialect(e.target.value as DbValue)} className="field max-w-xs">
+          {DB_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
       </Field>
-      <Field label="Allowed tables (optional)" hint="Comma separated. Leave empty to allow every table.">
-        <input value={tables} onChange={(e) => setTables(e.target.value)} placeholder="users, orders" className="field-mono" />
-      </Field>
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
-        Read-only
-        <span className="text-xs text-muted">Turn off only if agents must write to this database.</span>
-      </label>
+
+      {current.group === "sql" && (
+        <>
+          <Field
+            label="Connection string"
+            hint={dialect === "sqlite" ? "Path to the database file. Contains no password." : "Contains a password, so it is hidden by default."}
+          >
+            <SecretInput value={dsn} onChange={setDsn} required placeholder={current.placeholder} />
+          </Field>
+          <Field label="Allowed tables (optional)" hint="Comma separated. Leave empty to allow every table.">
+            <input value={tables} onChange={(e) => setTables(e.target.value)} placeholder="users, orders" className="field-mono" />
+          </Field>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
+            Read-only
+            <span className="text-xs text-muted">Turn off only if agents must write to this database.</span>
+          </label>
+        </>
+      )}
+
+      {dialect === "mongodb" && (
+        <>
+          <Field label="Connection string" hint="Read-only: only find and count. Filters are equality only.">
+            <SecretInput value={dsn} onChange={setDsn} required placeholder={current.placeholder} />
+          </Field>
+          <Field label="Database (optional)" hint="Leave empty to use the database in the connection string.">
+            <input value={database} onChange={(e) => setDatabase(e.target.value)} placeholder="shop" className="field-mono" />
+          </Field>
+          <Field label="Allowed collections (optional)" hint="Comma separated. Leave empty to allow every collection.">
+            <input value={collections} onChange={(e) => setCollections(e.target.value)} placeholder="orders, users" className="field-mono" />
+          </Field>
+        </>
+      )}
+
+      {dialect === "redis" && (
+        <Field label="Connection string" hint="Read-only: get a key and scan keys. No writes.">
+          <SecretInput value={dsn} onChange={setDsn} required placeholder={current.placeholder} />
+        </Field>
+      )}
+
+      {dialect === "kafka" && (
+        <>
+          <Field label="Brokers" hint="Comma separated host:port list.">
+            <input value={brokers} onChange={(e) => setBrokers(e.target.value)} required placeholder="kafka1:9092, kafka2:9092" className="field-mono" />
+          </Field>
+          <Field label="Allowed topics (optional)" hint="Comma separated. Leave empty to allow every topic. Read-only: reads the first N messages.">
+            <input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="orders, payments" className="field-mono" />
+          </Field>
+        </>
+      )}
     </FormShell>
   );
 }
@@ -266,8 +356,22 @@ function McpForm({ pending, onSubmit }: FormProps): JSX.Element {
   const [command, setCommand] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [headersText, setHeadersText] = useState("");
+  const [envText, setEnvText] = useState("");
   const [secretRef, setSecretRef] = useState("");
   const [upstream, setUpstream] = useState("");
+
+  let envError: string | null = null;
+  const env: Record<string, string> = {};
+  for (const raw of envText.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) {
+      envError = `Invalid line "${line}". Use KEY=VALUE.`;
+      break;
+    }
+    env[line.slice(0, eq).trim()] = line.slice(eq + 1);
+  }
 
   let headersError: string | null = null;
   if (headersText.trim()) {
@@ -286,12 +390,18 @@ function McpForm({ pending, onSubmit }: FormProps): JSX.Element {
       onSubmit={() =>
         onSubmit(async () => {
           if (headersError) throw new Error(`Custom headers: ${headersError}`);
+          if (envError) throw new Error(`Environment: ${envError}`);
           const auth = secretRef ? ({ type: "bearer", secretRef } as const) : undefined;
           const headers = headersText.trim() ? (JSON.parse(headersText) as Record<string, string>) : undefined;
           let transport: McpTransport;
           if (kind === "stdio") {
             const parts = command.trim().split(/\s+/);
-            transport = { type: "stdio", command: parts[0] ?? "", args: parts.slice(1) };
+            transport = {
+              type: "stdio",
+              command: parts[0] ?? "",
+              args: parts.slice(1),
+              env: Object.keys(env).length ? env : undefined,
+            };
           } else if (kind === "http") {
             transport = { type: "http", baseUrl: endpoint, headers, auth };
           } else {
@@ -313,6 +423,22 @@ function McpForm({ pending, onSubmit }: FormProps): JSX.Element {
       {kind === "stdio" ? (
         <Field label="Command" hint="Program and arguments, separated by spaces.">
           <input value={command} onChange={(e) => setCommand(e.target.value)} required placeholder="npx -y @modelcontextprotocol/server-filesystem /tmp" className="field-mono" />
+        </Field>
+      ) : null}
+      {kind === "stdio" ? (
+        <Field
+          label="Environment variables (optional)"
+          error={envError}
+          hint="One KEY=VALUE per line. Stored with the source, so do not paste long-lived secrets here."
+        >
+          <textarea
+            value={envText}
+            onChange={(e) => setEnvText(e.target.value)}
+            rows={3}
+            spellCheck={false}
+            placeholder={"GITHUB_TOKEN=ghp_example\nLOG_LEVEL=info"}
+            className="field-mono resize-y"
+          />
         </Field>
       ) : (
         <>
