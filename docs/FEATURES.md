@@ -1,6 +1,6 @@
 # Features
 
-Every capability shipped through v1.11.0. Grouped by area. Env flags marked `MAVIO_*` are opt-in unless noted; default behavior is a working single-node dev deployment.
+Every capability shipped through v1.12.0. Grouped by area. Env flags marked `MAVIO_*` are opt-in unless noted; default behavior is a working single-node dev deployment.
 
 ## Importers — turn anything into MCP
 

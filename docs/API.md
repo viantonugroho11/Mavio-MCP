@@ -73,6 +73,17 @@ Full-duplex. Client sends JSON-RPC frames; server writes correlated responses. 1
 
 ---
 
+## Per-user credentials
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| GET | `/api/servers/:id/credential` | session | Status for the caller: `{ required, label, configured, fields? }`. Secret values are never returned. |
+| PUT | `/api/servers/:id/credential` | session | `{ values: { NAME: value } }` for multi-field servers, or `{ key }` for a single key. |
+| DELETE | `/api/servers/:id/credential` | session | Removes the caller's credentials. |
+| PUT | `/api/servers/:id/user-credential-spec` | `server:admin` | `{ fields: [{ name, label?, secret? }], label?, header?, scheme?, envVar? }`; `null` turns it off. |
+
+A tool call without credentials returns `-32021` with `data: { serverId, label }`. See [UPSTREAM_AUTH](UPSTREAM_AUTH.md#per-user-api-keys-user-brings-own-key).
+
 ## Imports
 
 | Method | Path | Guard | Notes |
@@ -83,7 +94,7 @@ Full-duplex. Client sends JSON-RPC frames; server writes correlated responses. 1
 | POST | `/api/imports/redis` | `server:import.submit` | `{ id, url, workspaceId, projectId, upstreamOAuthProvider? }` |
 | POST | `/api/imports/kafka` | `server:import.submit` | `{ id, brokers, allowedTopics?, workspaceId, projectId, upstreamOAuthProvider? }` |
 | POST | `/api/imports/graphql` | `server:import.submit` | `{ id, endpoint, headers?, auth?, selectionDepth?, upstreamOAuthProvider? }` |
-| POST | `/api/imports/mcp` | `server:import.submit` | `{ id, transport: stdio\|http\|sse, name?, upstreamOAuthProvider? }` |
+| POST | `/api/imports/mcp` | `server:import.submit` | `{ id, transport: stdio\|http\|sse, name?, upstreamOAuthProvider?, userCredential? }` |
 | GET  | `/api/imports/pending` | `server:approve` | admin queue |
 | POST | `/api/imports/:id/approve` | `server:approve` | — |
 | POST | `/api/imports/:id/reject` | `server:approve` | `{ reason? }` |

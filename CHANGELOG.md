@@ -4,6 +4,29 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-12
+
+### Added — Per-user credentials for MCP servers
+- A server can declare `metadata.userCredential` so each user brings their own API key
+  or env vars (for example `GRAFANA_URL` and `GRAFANA_SERVICE_ACCOUNT_TOKEN`) instead of
+  one shared by the admin. Field names are data per server, not hardcoded.
+- Values are stored per user in the existing encrypted vault (provider id
+  `user-key:<serverId>`). Secret fields are write-only. They are injected as env (stdio)
+  or headers (http-style) on that user's calls only.
+- A call without the user's credentials returns JSON-RPC `-32021` instead of going out
+  unauthenticated.
+- `GET|PUT|DELETE /api/servers/:id/credential` manages the caller's own credentials.
+  `PUT /api/servers/:id/user-credential-spec` (`server:admin`) turns it on for an
+  existing server. Every `/api/imports/*` call accepts `userCredential`.
+- Console: servers page is now a card grid with All, Connected and Available tabs. A
+  Connect button opens a modal for the user's own details. The Import form gains a
+  per-user key option and the server page an admin panel to enable it.
+
+### Fixed
+- Saving a credential as the single-user `owner` failed on the vault foreign key because
+  that principal had no row. The principal is now created before the insert.
+- Console dialogs, including Delete, were anchored to the top-left corner.
+
 ## [1.11.0] — 2026-12-12
 
 ### Changed — Builtin site tools renamed

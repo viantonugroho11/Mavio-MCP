@@ -226,6 +226,10 @@ For tools whose key belongs to each user, not the admin, set `metadata.userCrede
 
 - `header` / `scheme`: HTTP-style transports. Defaults `Authorization` / `Bearer`; `scheme: ""` sends the raw key.
 - `envVar`: required for stdio servers; the key is set as this env var for that user's calls.
+- `fields`: one value per env var (stdio) or header (http-style), for servers that need several, for example
+  `{ "fields": [{ "name": "GRAFANA_URL", "secret": false }, { "name": "GRAFANA_SERVICE_ACCOUNT_TOKEN" }] }`.
+  `secret` defaults to true; non-secret values are shown back to the user. Turn it on for an existing server
+  from the server page, or `PUT /api/servers/:id/user-credential-spec`.
 - Each user enters the key on the server's **Connection** tab (`PUT /api/servers/:id/credential`, `DELETE` to remove,
   `GET` returns only `configured`). Keys are write-only, stored in the same encrypted vault as OAuth tokens
   under provider id `user-key:<serverId>`, and used only for that user's calls.
