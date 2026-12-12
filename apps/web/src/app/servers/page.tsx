@@ -2,8 +2,9 @@
 
 import type React from "react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { listServers, type ServerRow } from "@/lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { getMyCredential, listServers, type ServerRow } from "@/lib/api";
+import { ConnectDialog } from "@/components/connect-dialog";
 import { useAsync } from "@/lib/use-async";
 import { relativeTime, sourceLabel, transportTarget } from "@/lib/format";
 import {
@@ -32,6 +33,16 @@ export default function ServersPage(): React.JSX.Element {
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "id", dir: "asc" });
 
   const servers = data ?? [];
+  // Per-user-credential servers: has the current user connected them yet?
+  const [connected, setConnected] = useState<Record<string, boolean>>({});
+  const [connecting, setConnecting] = useState<string | null>(null);
+  useEffect(() => {
+    const needing = (data ?? []).filter((s) => s.metadata?.userCredential);
+    if (!needing.length) return;
+    void Promise.all(
+      needing.map(async (s) => [s.id, (await getMyCredential(s.id).catch(() => null))?.configured ?? false] as const),
+    ).then((entries) => setConnected(Object.fromEntries(entries)));
+  }, [data]);
   const sources = useMemo(() => Array.from(new Set(servers.map((s) => s.sourceType))).sort(), [servers]);
   const count = (f: StatusFilter): number => servers.filter((s) => matchStatus(s, f)).length;
 
@@ -166,7 +177,12 @@ export default function ServersPage(): React.JSX.Element {
                       </span>
                     </Td>
                     <Td className="whitespace-nowrap">
-                      <StatusDot status={s.status} />
+                      <StatusDot
+                        status={s.status}
+                        connection={
+                          s.metadata?.userCredential ? (connected[s.id] ? "connected" : "not_connected") : undefined
+                        }
+                      />
                       {s.approvalStatus && s.approvalStatus !== "approved" && (
                         <span className="ml-2">
                           <Badge tone={s.approvalStatus === "rejected" ? "danger" : "warning"}>
@@ -178,6 +194,15 @@ export default function ServersPage(): React.JSX.Element {
                     <Td className="hidden whitespace-nowrap text-xs text-muted lg:table-cell">{relativeTime(s.lastCheckedAt)}</Td>
                     <Td className="whitespace-nowrap text-right">
                       <span className="inline-flex gap-3 text-xs">
+                        {!!s.metadata?.userCredential && (
+                          <button
+                            type="button"
+                            onClick={() => setConnecting(s.id)}
+                            className={connected[s.id] ? "text-muted hover:text-ink" : "font-medium text-accent hover:underline"}
+                          >
+                            {connected[s.id] ? "Manage" : "Connect"}
+                          </button>
+                        )}
                         <Link href={`/playground?server=${encodeURIComponent(s.id)}`} className="text-muted hover:text-ink">
                           Run
                         </Link>
@@ -192,6 +217,14 @@ export default function ServersPage(): React.JSX.Element {
             </Table>
           )}
         </>
+      )}
+      {connecting && (
+        <ConnectDialog
+          serverId={connecting}
+          open
+          onClose={() => setConnecting(null)}
+          onChanged={(ok) => setConnected((c) => ({ ...c, [connecting]: ok }))}
+        />
       )}
     </div>
   );

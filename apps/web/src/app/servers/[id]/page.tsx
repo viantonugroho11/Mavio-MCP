@@ -4,9 +4,10 @@ import type React from "react";
 import Link from "next/link";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { clearMyCredential, deleteServer, describeServer, getMyCredential, listTraces, setMyCredential, setUserCredentialSpec, type UserCredentialSpec, type PromptInfo, type ResourceInfo } from "@/lib/api";
+import { deleteServer, describeServer, getMyCredential, listTraces, setUserCredentialSpec, type UserCredentialSpec, type PromptInfo, type ResourceInfo } from "@/lib/api";
 import { describeError, useAsync } from "@/lib/use-async";
 import { FAIL_STAGE_LABEL, dateTime, relativeTime, sourceLabel } from "@/lib/format";
+import { ConnectDialog } from "@/components/connect-dialog";
 import { ToolExplorer } from "@/components/tool-explorer";
 import {
   Badge,
@@ -273,101 +274,27 @@ function PromptList({ prompts }: { prompts: PromptInfo[] }): React.JSX.Element {
 
 function MyCredential({ serverId }: { serverId: string }): React.JSX.Element {
   const status = useAsync(() => getMyCredential(serverId), [serverId]);
-  const [value, setValue] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const fields = status.data?.fields;
-  const label = status.data?.label ?? "API key";
-  const configured = status.data?.configured ?? false;
-  const ready = fields?.length
-    ? fields.every((f) => (values[f.name] ?? f.value ?? "").trim())
-    : Boolean(value.trim());
-
-  async function run(fn: () => Promise<void>): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      setValue("");
-      setValues({});
-      await status.reload();
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function save(): void {
-    if (!ready) return;
-    if (fields?.length) {
-      const out: Record<string, string> = {};
-      for (const f of fields) out[f.name] = (values[f.name] ?? f.value ?? "").trim();
-      void run(() => setMyCredential(serverId, out));
-    } else {
-      void run(() => setMyCredential(serverId, value.trim()));
-    }
-  }
-
-  const inputCls = "min-w-0 flex-1 rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm";
+  const [open, setOpen] = useState(false);
+  const connected = status.data?.configured ?? false;
   return (
-    <Panel className="space-y-3 p-5">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Your credentials</h3>
-        {status.data && <Badge>{configured ? "Configured" : "Not set"}</Badge>}
+    <Panel className="flex items-center justify-between gap-4 p-5">
+      <div className="space-y-1">
+        <h3 className="text-sm font-medium">Your connection</h3>
+        <p className="text-xs text-muted">
+          {status.error
+            ? status.error
+            : connected
+              ? `You are connected with your own ${status.data?.label ?? "credentials"}.`
+              : `Connect with your own ${status.data?.label ?? "credentials"} to use this server's tools.`}
+        </p>
       </div>
-      <p className="text-xs text-muted">
-        This server uses your own {label}. Stored encrypted, used only for your calls. Secret values are never shown again.
-      </p>
-      {status.error && <ErrorNote onRetry={() => void status.reload()}>{status.error}</ErrorNote>}
-      <form
-        className="space-y-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        {fields?.length ? (
-          fields.map((f) => (
-            <label key={f.name} className="block space-y-1">
-              <span className="text-xs text-muted">
-                {f.label} <span className="font-mono">({f.name})</span>
-              </span>
-              <input
-                type={f.secret ? "password" : "text"}
-                autoComplete="off"
-                value={values[f.name] ?? f.value ?? ""}
-                onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
-                placeholder={f.secret && configured ? "Paste a new value to replace" : ""}
-                className={`${inputCls} w-full`}
-              />
-            </label>
-          ))
-        ) : (
-          <input
-            type="password"
-            autoComplete="off"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={configured ? "Paste a new key to replace" : `Paste your ${label}`}
-            aria-label={label}
-            className={`${inputCls} w-full`}
-          />
-        )}
-        <div className="flex gap-2">
-          <Button type="submit" disabled={busy || !ready}>
-            {configured ? "Replace" : "Save"}
-          </Button>
-          {configured && (
-            <Button type="button" disabled={busy} onClick={() => void run(() => clearMyCredential(serverId))}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </form>
-      {error && <p className="text-xs text-danger">{error}</p>}
+      <div className="flex items-center gap-3">
+        {status.data && <Badge>{connected ? "Connected" : "Not connected"}</Badge>}
+        <Button variant={connected ? "secondary" : "primary"} onClick={() => setOpen(true)} disabled={!status.data}>
+          {connected ? "Manage" : "Connect"}
+        </Button>
+      </div>
+      <ConnectDialog serverId={serverId} open={open} onClose={() => setOpen(false)} onChanged={() => void status.reload()} />
     </Panel>
   );
 }
@@ -407,10 +334,10 @@ function CredentialSpecAdmin({
 
   return (
     <Panel className="space-y-3 p-5">
-      <h3 className="text-sm font-medium">Per-user credentials (admin)</h3>
+      <h3 className="text-sm font-medium">Require users to connect their own account</h3>
       <p className="text-xs text-muted">
-        List the env vars (stdio) or headers (http) each user must fill in themselves, comma-separated. Leave empty and
-        save to turn it off.
+        List the env vars (stdio) or headers (http) each user fills in themselves, separated by commas. Clear the list
+        and update to turn this off.
       </p>
       <input
         value={names}
@@ -423,7 +350,7 @@ function CredentialSpecAdmin({
           disabled={busy}
           onClick={() => void save(fields.length ? { ...current, label: current?.label, fields } : null)}
         >
-          {current ? "Update" : "Require per-user credentials"}
+          {current ? "Update" : "Enable"}
         </Button>
       </div>
       {error && <p className="text-xs text-danger">{error}</p>}
