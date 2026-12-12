@@ -412,7 +412,6 @@ async function httpFetch(
       method,
       headers: sendHeaders,
       dispatcher: publicOnlyAgent,
-      maxRedirections: 0,
       headersTimeout: cfg.timeoutMs,
       bodyTimeout: cfg.timeoutMs,
     });

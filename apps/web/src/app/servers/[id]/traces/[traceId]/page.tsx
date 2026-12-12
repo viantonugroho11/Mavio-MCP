@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getTrace, type TraceRecord } from "@/lib/api";
@@ -8,7 +9,7 @@ import { FAIL_STAGE_LABEL, dateTime } from "@/lib/format";
 import { Badge, CodeBlock, ErrorNote, Loading, Meta, Panel, Section } from "@/components/ui";
 import { ReplayButton } from "./replay-button";
 
-export default function TraceDetailPage(): JSX.Element {
+export default function TraceDetailPage(): React.JSX.Element {
   const { id, traceId } = useParams<{ id: string; traceId: string }>();
   const { data: trace, error, loading, reload } = useAsync(() => getTrace(traceId), [traceId]);
 
@@ -76,7 +77,7 @@ export default function TraceDetailPage(): JSX.Element {
   );
 }
 
-function Hop({ title, failed, data }: { title: string; failed: boolean; data: unknown }): JSX.Element {
+function Hop({ title, failed, data }: { title: string; failed: boolean; data: unknown }): React.JSX.Element {
   return (
     <CodeBlock
       value={data}
@@ -93,7 +94,7 @@ function Hop({ title, failed, data }: { title: string; failed: boolean; data: un
 }
 
 /** Waterfall: each hop's bar starts at its offset from the first hop and is as wide as its duration. */
-function Timeline({ trace }: { trace: TraceRecord }): JSX.Element {
+function Timeline({ trace }: { trace: TraceRecord }): React.JSX.Element {
   const hops = trace.hops ?? [];
   if (hops.length === 0) {
     return <p className="text-sm text-muted">No hop timings: the call failed before it was dispatched.</p>;

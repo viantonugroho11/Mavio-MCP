@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import {
   useEffect,
@@ -21,7 +22,7 @@ export function PageHeader({
   description?: ReactNode;
   actions?: ReactNode;
   meta?: ReactNode;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4 pb-5">
       <div className="min-w-0">
@@ -46,7 +47,7 @@ export function Section({
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <section className={className}>
       <div className="mb-2.5 flex items-center justify-between gap-3">
@@ -61,7 +62,7 @@ export function Section({
   );
 }
 
-export function Panel({ children, className = "" }: { children: ReactNode; className?: string }): JSX.Element {
+export function Panel({ children, className = "" }: { children: ReactNode; className?: string }): React.JSX.Element {
   return <div className={`rounded-lg border border-rule bg-panel ${className}`}>{children}</div>;
 }
 
@@ -92,7 +93,7 @@ export function Button({
   className = "",
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }): JSX.Element {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }): React.JSX.Element {
   return (
     <button
       type="button"
@@ -116,7 +117,7 @@ export function ButtonLink({
   variant?: Variant;
   size?: Size;
   children: ReactNode;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <Link href={href} className={buttonClass(variant, size)}>
       {children}
@@ -124,7 +125,7 @@ export function ButtonLink({
   );
 }
 
-export function Spinner({ className = "h-3.5 w-3.5" }: { className?: string }): JSX.Element {
+export function Spinner({ className = "h-3.5 w-3.5" }: { className?: string }): React.JSX.Element {
   return (
     <svg className={`animate-spin ${className}`} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
@@ -145,7 +146,7 @@ const TONE: Record<Tone, string> = {
   danger: "border-danger/40 text-danger",
 };
 
-export function Badge({ tone = "neutral", children, mono }: { tone?: Tone; children: ReactNode; mono?: boolean }): JSX.Element {
+export function Badge({ tone = "neutral", children, mono }: { tone?: Tone; children: ReactNode; mono?: boolean }): React.JSX.Element {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded border px-1.5 py-px text-2xs font-medium ${mono ? "font-mono" : ""} ${TONE[tone]}`}
@@ -166,7 +167,7 @@ export function serverStatus(status: string | undefined): { lamp: string; label:
   return SERVER_STATUS[status ?? "unknown"] ?? SERVER_STATUS.unknown!;
 }
 
-export function StatusDot({ status, label }: { status?: string; label?: boolean }): JSX.Element {
+export function StatusDot({ status, label }: { status?: string; label?: boolean }): React.JSX.Element {
   const s = serverStatus(status);
   return (
     <span className="inline-flex items-center gap-2 text-sm text-ink">
@@ -178,7 +179,7 @@ export function StatusDot({ status, label }: { status?: string; label?: boolean 
 
 /* ------------------------------------------------------------------ states */
 
-export function Loading({ label = "Loading" }: { label?: string }): JSX.Element {
+export function Loading({ label = "Loading" }: { label?: string }): React.JSX.Element {
   return (
     <div role="status" className="flex items-center gap-2 py-10 text-sm text-muted">
       <Spinner /> {label}…
@@ -186,7 +187,7 @@ export function Loading({ label = "Loading" }: { label?: string }): JSX.Element 
   );
 }
 
-export function ErrorNote({ children, onRetry }: { children: ReactNode; onRetry?: () => void }): JSX.Element {
+export function ErrorNote({ children, onRetry }: { children: ReactNode; onRetry?: () => void }): React.JSX.Element {
   return (
     <div
       role="alert"
@@ -202,7 +203,7 @@ export function ErrorNote({ children, onRetry }: { children: ReactNode; onRetry?
   );
 }
 
-export function Notice({ tone = "success", children }: { tone?: "success" | "warning"; children: ReactNode }): JSX.Element {
+export function Notice({ tone = "success", children }: { tone?: "success" | "warning"; children: ReactNode }): React.JSX.Element {
   const cls =
     tone === "success"
       ? "border-success/30 bg-success-muted text-success"
@@ -222,7 +223,7 @@ export function Empty({
   title: string;
   children?: ReactNode;
   action?: ReactNode;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <div className="rounded-lg border border-dashed border-rule-strong px-6 py-10 text-center">
       <p className="text-sm font-medium text-ink">{title}</p>
@@ -234,7 +235,7 @@ export function Empty({
 
 /* ------------------------------------------------------------------ tables */
 
-export function Table({ children, className = "" }: { children: ReactNode; className?: string }): JSX.Element {
+export function Table({ children, className = "" }: { children: ReactNode; className?: string }): React.JSX.Element {
   return (
     <div className={`overflow-x-auto rounded-lg border border-rule bg-panel scrollbar-thin ${className}`}>
       <table className="w-full text-left text-sm">{children}</table>
@@ -252,7 +253,7 @@ export function Th({
   className?: string;
   sort?: "asc" | "desc" | null;
   onSort?: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const aria = sort === "asc" ? "ascending" : sort === "desc" ? "descending" : undefined;
   return (
     <th
@@ -274,7 +275,7 @@ export function Th({
   );
 }
 
-export function Td({ children, className = "" }: { children?: ReactNode; className?: string }): JSX.Element {
+export function Td({ children, className = "" }: { children?: ReactNode; className?: string }): React.JSX.Element {
   return <td className={`border-b border-rule px-3 py-2.5 align-middle ${className}`}>{children}</td>;
 }
 
@@ -292,7 +293,7 @@ export function Field({
   error?: string | null;
   children: ReactNode;
   className?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <label className={`block ${className}`}>
       <span className="mb-1.5 block text-xs font-medium text-muted">{label}</span>
@@ -318,7 +319,7 @@ export function SearchInput({
   placeholder: string;
   className?: string;
   label: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <div className={`relative ${className}`}>
       <svg
@@ -355,7 +356,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   options: Array<{ value: T; label: string; count?: number }>;
   label: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded border border-rule bg-ground p-0.5 scrollbar-thin">
       {options.map((o) => {
@@ -392,7 +393,7 @@ export function Tabs<T extends string>({
   onChange: (v: T) => void;
   tabs: Array<{ value: T; label: string; count?: number }>;
   label: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const move = (i: number): void => {
     const n = (i + tabs.length) % tabs.length;
@@ -448,7 +449,7 @@ export function Dialog({
   title: string;
   children: ReactNode;
   footer?: ReactNode;
-}): JSX.Element {
+}): React.JSX.Element {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -510,7 +511,7 @@ export function ConfirmDialog({
   busy?: boolean;
   onConfirm: () => void;
   onClose: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <Dialog
       open={open}
@@ -532,7 +533,7 @@ export function ConfirmDialog({
 
 /* -------------------------------------------------------------------- code */
 
-export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }): JSX.Element {
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }): React.JSX.Element {
   const [done, setDone] = useState(false);
   return (
     <Button
@@ -560,7 +561,7 @@ export function CodeBlock({
   title?: ReactNode;
   maxHeight?: string;
   tone?: "danger";
-}): JSX.Element {
+}): React.JSX.Element {
   const text = typeof value === "string" ? value : JSON.stringify(value, null, 2) ?? "undefined";
   return (
     <div className={`overflow-hidden rounded-lg border bg-ground ${tone === "danger" ? "border-danger/50" : "border-rule"}`}>
@@ -574,7 +575,7 @@ export function CodeBlock({
 }
 
 /** Key/value list for metadata. */
-export function Meta({ items }: { items: Array<[string, ReactNode] | null | false> }): JSX.Element {
+export function Meta({ items }: { items: Array<[string, ReactNode] | null | false> }): React.JSX.Element {
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
       {items.filter(Boolean).map((it) => {
@@ -591,7 +592,7 @@ export function Meta({ items }: { items: Array<[string, ReactNode] | null | fals
 }
 
 /** Small stat row: numbers come from real API data only. */
-export function Stat({ label, value, sub, href }: { label: string; value: ReactNode; sub?: ReactNode; href?: string }): JSX.Element {
+export function Stat({ label, value, sub, href }: { label: string; value: ReactNode; sub?: ReactNode; href?: string }): React.JSX.Element {
   const body = (
     <>
       <p className="text-xs text-muted">{label}</p>

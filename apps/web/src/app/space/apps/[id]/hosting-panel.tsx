@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useState } from "react";
 import {
   addShare,
@@ -29,7 +30,7 @@ export function HostingPanel({
   appId: string;
   initialVisibility: SpaceVisibility;
   initialDelegated: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const requests = useAsync(() => listAccessRequests(appId), [appId]);
   const sharesState = useAsync(() => listShares(appId), [appId]);
   const [visibility, setVis] = useState<SpaceVisibility>(initialVisibility);

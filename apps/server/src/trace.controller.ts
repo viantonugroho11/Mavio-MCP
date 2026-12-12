@@ -48,7 +48,7 @@ export class TraceController {
   }
 
   @Get(":id")
-  @RequirePermission(Actions.ServerRead, (req) => ({ server: req.params["id"] ?? "" }))
+  @RequirePermission(Actions.ServerRead, (req) => ({ server: String(req.params["id"] ?? "") }))
   async get(@Param("id") id: string): Promise<TraceRecord> {
     const trace = await this.repo.get(id);
     if (!trace) throw new NotFoundException(`trace ${id} not found`);
@@ -56,7 +56,7 @@ export class TraceController {
   }
 
   @Post(":id/replay")
-  @RequirePermission(Actions.ToolInvoke, (req) => ({ server: req.params["id"] ?? "" }))
+  @RequirePermission(Actions.ToolInvoke, (req) => ({ server: String(req.params["id"] ?? "") }))
   async replay(
     @Param("id") id: string,
     @Req() req: Request,

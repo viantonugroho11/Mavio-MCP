@@ -22,7 +22,7 @@
     "@mavio/transport": "workspace:*"
   },
   "devDependencies": {
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4"
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2"
   }
 }

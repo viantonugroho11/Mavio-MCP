@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import {
   apiUrl,
@@ -32,7 +33,7 @@ import {
 
 const TRACE_SAMPLE = 100;
 
-export default function OverviewPage(): JSX.Element {
+export default function OverviewPage(): React.JSX.Element {
   const servers = useAsync(() => listServers(), []);
   const traces = useAsync(() => listTraces({ limit: TRACE_SAMPLE }), []);
   const runs = useAsync(() => listRuns(), []);
@@ -265,7 +266,7 @@ function NeedsAttention({
   failed: number;
   ready: Readiness | undefined;
   readyError: string | null;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const items: Array<{ key: string; text: React.ReactNode; href: string; action: string }> = [];
   if (ready && ready.status !== "ok") {
     const down = Object.entries(ready.checks)

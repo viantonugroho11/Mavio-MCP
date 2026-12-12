@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getMetricsText } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
@@ -55,7 +56,7 @@ function fmt(n: number): string {
 
 const REFRESH_MS = 10_000;
 
-export default function MetricsPage(): JSX.Element {
+export default function MetricsPage(): React.JSX.Element {
   const { data, error, loading, reload } = useAsync(() => getMetricsText(), []);
   const [q, setQ] = useState("");
   const [auto, setAuto] = useState(false);
@@ -151,7 +152,7 @@ function FamilyGroup({
   families: Family[];
   deltas: Map<string, number>;
   showBuckets: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <section>
       <h2 className="mb-2.5 text-sm font-semibold">

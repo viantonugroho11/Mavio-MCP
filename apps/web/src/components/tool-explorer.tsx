@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SchemaTree } from "./schema-tree";
@@ -33,7 +34,7 @@ export function ToolExplorer({
   tools: ToolInfo[] | ToolEntry[];
   showServer?: boolean;
   serverId?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const entries: ToolEntry[] = useMemo(
     () =>
       (tools as Array<ToolInfo | ToolEntry>).map((t) =>

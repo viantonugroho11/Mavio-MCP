@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { listRuns, type PlaygroundRun } from "@/lib/api";
@@ -9,7 +10,7 @@ import { Badge, ButtonLink, CodeBlock, Empty, ErrorNote, Loading, PageHeader, Pa
 
 type StatusFilter = "all" | "ok" | "error";
 
-export default function RunHistoryPage(): JSX.Element {
+export default function RunHistoryPage(): React.JSX.Element {
   const { data, error, loading, reload } = useAsync(() => listRuns(), []);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");

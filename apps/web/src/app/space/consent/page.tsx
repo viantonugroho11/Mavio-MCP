@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { decideConsent, describeConsent, describeScope, type ConsentInfo } from "@/lib/space-api";
@@ -15,7 +16,7 @@ const PASS_THROUGH = [
   "code_challenge_method",
 ] as const;
 
-function ConsentScreen(): JSX.Element {
+function ConsentScreen(): React.JSX.Element {
   const params = useSearchParams();
   const [info, setInfo] = useState<ConsentInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +118,7 @@ function ConsentScreen(): JSX.Element {
   );
 }
 
-export default function ConsentPage(): JSX.Element {
+export default function ConsentPage(): React.JSX.Element {
   return (
     <section className="max-w-xl mx-auto">
       <Suspense fallback={<Loading />}>
@@ -127,7 +128,7 @@ export default function ConsentPage(): JSX.Element {
   );
 }
 
-function Mark(): JSX.Element {
+function Mark(): React.JSX.Element {
   return (
     <span className="flex items-center gap-2 text-sm font-bold text-ink">
       <svg width="18" height="18" viewBox="0 0 22 22" aria-hidden="true">

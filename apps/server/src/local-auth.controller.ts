@@ -14,7 +14,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { serialize as serializeCookie } from "cookie";
+import { stringifySetCookie } from "cookie";
 import { Actions } from "@mavio/rbac";
 import type { LocalUserRepository } from "@mavio/registry";
 import { ApiKeyGuard } from "./auth.guard.js";
@@ -90,7 +90,9 @@ export class LocalAuthController {
     const safeReturn = returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
     res.setHeader(
       "set-cookie",
-      serializeCookie(COOKIE_NAME, sid, {
+      stringifySetCookie({
+        name: COOKIE_NAME,
+        value: sid,
         httpOnly: true,
         sameSite: "lax",
         secure: process.env.NODE_ENV === "production",

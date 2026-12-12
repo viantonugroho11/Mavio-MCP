@@ -25,13 +25,13 @@ export class ServersController {
   }
 
   @Get(":id")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: req.params.id }))
+  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
   get(@Param("id") id: string): Promise<ServerDescriptor> {
     return this.registry.get(id);
   }
 
   @Get(":id/capabilities")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: req.params.id }))
+  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
   async capabilities(@Param("id") id: string): Promise<ServerCapabilities | { tools: [] }> {
     return (await this.registry.latestCapabilities(id)) ?? { tools: [] };
   }
@@ -53,7 +53,7 @@ export class ServersController {
   }
 
   @Delete(":id")
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: req.params.id }))
+  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
   async remove(@Param("id") id: string): Promise<{ ok: true }> {
     await this.registry.unregister(id);
     await this.router.invalidate(id);

@@ -1,3 +1,4 @@
+import type React from "react";
 interface SchemaNode {
   type?: string | string[];
   description?: string;
@@ -27,7 +28,7 @@ export function SchemaTree({
 }: {
   schema: SchemaNode | Record<string, unknown>;
   depth?: number;
-}): JSX.Element {
+}): React.JSX.Element {
   const node = schema as SchemaNode;
   const required = new Set(node.required ?? []);
   const entries = Object.entries(node.properties ?? {});

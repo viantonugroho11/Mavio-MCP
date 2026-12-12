@@ -19,12 +19,12 @@
   },
   "dependencies": {
     "@mavio/core": "workspace:*",
-    "ioredis": "^5.4.1",
+    "ioredis": "^6.1.1",
     "kafkajs": "^2.2.4",
-    "mongodb": "^6.9.0"
+    "mongodb": "^7.10.0"
   },
   "devDependencies": {
-    "rimraf": "^5.0.5",
-    "typescript": "^5.5.4"
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2"
   }
 }

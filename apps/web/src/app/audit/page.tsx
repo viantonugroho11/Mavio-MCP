@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { Fragment, useState } from "react";
 import { listAudit } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
@@ -19,7 +20,7 @@ function compact(r: Record<string, unknown>): string {
     .join(" ");
 }
 
-export default function AuditPage(): JSX.Element {
+export default function AuditPage(): React.JSX.Element {
   const [range, setRange] = useState<Range>("24h");
   const [draft, setDraft] = useState({ actor: "", action: "", outcome: "" });
   const [applied, setApplied] = useState(draft);

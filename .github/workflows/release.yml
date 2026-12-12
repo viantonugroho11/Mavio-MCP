@@ -17,7 +17,7 @@ permissions:
 
 env:
   # The SEA blob must be built by the same Node version it is injected into.
-  SEA_NODE_VERSION: "22.12.0"
+  SEA_NODE_VERSION: "22.19.0"
 
 jobs:
   images:
@@ -89,7 +89,7 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - uses: pnpm/action-setup@v4
         with:
-          version: 9.15.9
+          version: 12.29.0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.SEA_NODE_VERSION }}
@@ -167,10 +167,10 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - uses: pnpm/action-setup@v4
         with:
-          version: 9.15.9
+          version: 12.29.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile

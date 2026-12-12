@@ -1,8 +1,8 @@
 import { Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { authMode, singleUserPrincipal } from "./auth-mode.js";
 import type { Request, Response } from "express";
-import { generators } from "openid-client";
-import { parse as parseCookie, serialize as serializeCookie } from "cookie";
+import * as oidc from "openid-client";
+import { parseCookie, stringifySetCookie } from "cookie";
 import type { Principal } from "@mavio/core";
 import { RbacRepository } from "@mavio/registry";
 import { OIDC_PROVIDER_REPO } from "./auth.module.js";
@@ -50,10 +50,10 @@ export class LoginController {
     }
     const hd = this.policies.hdHintFor(providerId);
 
-    const state = generators.state();
-    const nonce = generators.nonce();
-    const codeVerifier = generators.codeVerifier();
-    const codeChallenge = generators.codeChallenge(codeVerifier);
+    const state = oidc.randomState();
+    const nonce = oidc.randomNonce();
+    const codeVerifier = oidc.randomPKCECodeVerifier();
+    const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
 
     await this.sessions.saveState({
       providerId,
@@ -63,7 +63,8 @@ export class LoginController {
       returnTo: safeReturnTo(returnTo),
     });
 
-    const url = client.authorizationUrl({
+    const url = oidc.buildAuthorizationUrl(client, {
+      redirect_uri: provider.redirectUri,
       scope: provider.scopes.join(" "),
       state,
       nonce,
@@ -71,7 +72,7 @@ export class LoginController {
       code_challenge_method: "S256",
       ...(hd ? { hd } : {}),
     });
-    res.redirect(302, url);
+    res.redirect(302, url.href);
   }
 
   @Get(":providerId/callback")
@@ -96,7 +97,14 @@ export class LoginController {
       fail("provider_unavailable", err);
       return;
     }
-    const params = client.callbackParams(req);
+    // v6 takes the full callback URL; rebuild it from the registered redirect URI + inbound query.
+    const callbackUrl = new URL(provider.redirectUri);
+    callbackUrl.search = new URL(req.originalUrl, "http://localhost").search;
+    const params = {
+      state: callbackUrl.searchParams.get("state") ?? undefined,
+      error: callbackUrl.searchParams.get("error") ?? undefined,
+      error_description: callbackUrl.searchParams.get("error_description") ?? undefined,
+    };
 
     // The IdP sent the user back with an error, e.g. they cancelled consent.
     if (params.error) {
@@ -113,12 +121,12 @@ export class LoginController {
       return;
     }
 
-    let tokenSet: Awaited<ReturnType<typeof client.callback>>;
+    let tokenSet: Awaited<ReturnType<typeof oidc.authorizationCodeGrant>>;
     try {
-      tokenSet = await client.callback(provider.redirectUri, params, {
-        state: stored.state,
-        nonce: stored.nonce,
-        code_verifier: stored.codeVerifier,
+      tokenSet = await oidc.authorizationCodeGrant(client, callbackUrl, {
+        expectedState: stored.state,
+        expectedNonce: stored.nonce,
+        pkceCodeVerifier: stored.codeVerifier,
       });
     } catch (err) {
       fail("token_exchange_failed", err);
@@ -126,6 +134,10 @@ export class LoginController {
     }
 
     const claims = tokenSet.claims();
+    if (!claims) {
+      fail("token_exchange_failed", "no id_token claims");
+      return;
+    }
 
     // ADR-031: decide admission before anything is created. A denied sign-in
     // leaves no principal, role or session behind.
@@ -209,8 +221,8 @@ export class LoginController {
           refreshToken: tokenSet.refresh_token,
           tokenType: tokenSet.token_type ?? "Bearer",
           scopes: provider.scopes,
-          expiresAt: tokenSet.expires_at
-            ? new Date(tokenSet.expires_at * 1000)
+          expiresAt: tokenSet.expires_in
+            ? new Date(Date.now() + tokenSet.expires_in * 1000)
             : undefined,
           issuer: provider.issuerUrl,
           subject: claims.sub,
@@ -234,7 +246,9 @@ export class LoginController {
 
     res.setHeader(
       "set-cookie",
-      serializeCookie(COOKIE_NAME, sid, {
+      stringifySetCookie({
+        name: COOKIE_NAME,
+        value: sid,
         httpOnly: true,
         sameSite: "lax",
         secure: process.env.NODE_ENV === "production",
@@ -263,7 +277,9 @@ export class LoginController {
     });
     res.setHeader(
       "set-cookie",
-      serializeCookie(COOKIE_NAME, "", {
+      stringifySetCookie({
+        name: COOKIE_NAME,
+        value: "",
         httpOnly: true,
         sameSite: "lax",
         secure: process.env.NODE_ENV === "production",

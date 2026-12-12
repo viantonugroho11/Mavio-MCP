@@ -12,13 +12,13 @@ export class InspectorController {
   constructor(@Inject(INSPECTOR_SERVICE) private readonly inspector: InspectorService) {}
 
   @Get(":serverId")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: req.params.serverId }))
+  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.serverId) }))
   describe(@Param("serverId") serverId: string): Promise<ServerDescription> {
     return this.inspector.describe(serverId);
   }
 
   @Get(":serverId/tools/:toolName")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: req.params.serverId }))
+  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.serverId) }))
   explainTool(
     @Param("serverId") serverId: string,
     @Param("toolName") toolName: string,

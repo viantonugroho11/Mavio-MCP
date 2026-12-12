@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Request } from "express";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { Issuer } from "openid-client";
+import { discovery } from "openid-client";
 import type { EventAuth } from "@mavio/registry";
 
 export interface VerifyResult {
@@ -21,8 +21,8 @@ async function getJwksSet(issuerUrl: string): Promise<ReturnType<typeof createRe
   if (cached && Date.now() - cached.fetchedAt < DISCOVERY_TTL_MS) {
     jwksUri = cached.jwksUri;
   } else {
-    const issuer = await Issuer.discover(issuerUrl);
-    jwksUri = issuer.metadata.jwks_uri as string;
+    const config = await discovery(new URL(issuerUrl), "mavio-event-bridge");
+    jwksUri = config.serverMetadata().jwks_uri as string;
     issuerDiscoveryCache.set(issuerUrl, { jwksUri, fetchedAt: Date.now() });
   }
 

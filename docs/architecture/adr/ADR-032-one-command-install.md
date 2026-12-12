@@ -31,7 +31,7 @@ Two ways to get the `mavio` command. Both install the same CLI version.
 
 | Method | Command | Needs |
 |---|---|---|
-| npm | `npm i -g mavio-mcp` (or `npx mavio-mcp up`) | Node ≥ 20.11 |
+| npm | `npm i -g mavio-mcp` (or `npx mavio-mcp up`) | Node ≥ 22.19 |
 | Script | `curl -fsSL https://raw.githubusercontent.com/viantonugroho11/Mavio-MCP/main/install.sh \| sh` | nothing (macOS, Linux; x64, arm64) |
 
 - **npm package `mavio-mcp`** (the `@mavio` scope is not ours). Bundled with tsup so internal `@mavio/*`

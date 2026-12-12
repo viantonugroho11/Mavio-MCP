@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
@@ -26,7 +27,7 @@ interface Pending {
   run: () => Promise<unknown>;
 }
 
-export default function SpaceAppDetailPage(): JSX.Element {
+export default function SpaceAppDetailPage(): React.JSX.Element {
   const { id } = useParams<{ id: string }>();
   const { data: d, error, loading, reload } = useAsync(() => getSpaceApp(id), [id]);
   const [busy, setBusy] = useState(false);

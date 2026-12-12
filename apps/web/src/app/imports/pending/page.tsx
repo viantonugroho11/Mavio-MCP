@@ -1,12 +1,13 @@
 "use client";
 
+import type React from "react";
 import { useState } from "react";
 import { approveImport, listPendingImports, rejectImport, type ServerRow } from "@/lib/api";
 import { describeError, useAsync } from "@/lib/use-async";
 import { sourceLabel, transportTarget } from "@/lib/format";
 import { Button, ButtonLink, Dialog, Empty, ErrorNote, Field, Loading, Notice, PageHeader, Table, Td, Th } from "@/components/ui";
 
-export default function PendingImportsPage(): JSX.Element {
+export default function PendingImportsPage(): React.JSX.Element {
   const { data, error, loading, reload } = useAsync(() => listPendingImports(), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

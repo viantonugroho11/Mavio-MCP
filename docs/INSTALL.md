@@ -4,7 +4,7 @@ Four supported paths, ordered by effort.
 
 ## 1. Local dev (fastest)
 
-Requirements: **Node 20.11+**, **pnpm 9**, **Docker**.
+Requirements: **Node 22.19+**, **pnpm 12**, **Docker**.
 
 ```bash
 git clone https://github.com/viantonugroho11/Mavio-MCP.git
@@ -120,8 +120,8 @@ kubectl apply -f deploy/k8s/ingress.yaml           # optional
 
 | Runtime | Version | Why |
 |---|---|---|
-| Node.js | ≥ 20.11 | ES2022 + native `crypto.verify("ed25519", …)` |
-| pnpm | 9.x | Workspace protocol |
+| Node.js | ≥ 22.19 | ES2022 + native `crypto.verify("ed25519", …)` |
+| pnpm | 12.x | Workspace protocol |
 | PostgreSQL | ≥ 14 | JSONB + `updated_at now()` triggers |
 | Redis | ≥ 7 | Streams for InvalidationBus |
 | Docker | ≥ 24 | Compose v2 |

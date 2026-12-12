@@ -1,6 +1,16 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../../tailwind.config.ts";
+
+/* v4 defaults borders to currentColor; keep the v3 default. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+}
 
 /*
  * Graphite surfaces, one teal accent. Values are RGB channels for Tailwind alpha.
@@ -118,7 +128,7 @@ body {
     @apply w-full border border-rule bg-ground px-3 py-2 text-sm text-ink placeholder:text-subtle transition-colors hover:border-rule-strong focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50;
   }
   .field-mono {
-    @apply field font-mono text-[0.8125rem];
+    @apply w-full border border-rule bg-ground px-3 py-2 text-sm text-ink placeholder:text-subtle transition-colors hover:border-rule-strong focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 font-mono text-[0.8125rem];
   }
 
   .kbd {

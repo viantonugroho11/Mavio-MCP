@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { parse as parseCookie } from "cookie";
+import { parseCookie } from "cookie";
 import type { Principal } from "@mavio/core";
 import { UnauthorizedError } from "@mavio/core";
 import type { RbacRepository, SpaceRepository } from "@mavio/registry";

@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useState } from "react";
 import { apiUrl, getLiveness, getReadiness, getVaultStatus, listPlugins, setPluginEnabled, type PluginView } from "@/lib/api";
 import { authMode } from "@/lib/auth-mode";
@@ -7,7 +8,7 @@ import { describeError, useAsync } from "@/lib/use-async";
 import { dateTime } from "@/lib/format";
 import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Loading, Meta, PageHeader, Panel, Section } from "@/components/ui";
 
-function Check({ ok, label }: { ok: boolean | undefined; label: string }): JSX.Element {
+function Check({ ok, label }: { ok: boolean | undefined; label: string }): React.JSX.Element {
   return (
     <div className="flex items-center justify-between px-4 py-3">
       <span className="text-sm text-ink">{label}</span>
@@ -23,7 +24,7 @@ function Check({ ok, label }: { ok: boolean | undefined; label: string }): JSX.E
   );
 }
 
-export default function SystemPage(): JSX.Element {
+export default function SystemPage(): React.JSX.Element {
   const live = useAsync(() => getLiveness(), []);
   const ready = useAsync(() => getReadiness(), []);
   const vault = useAsync(() => getVaultStatus(), []);

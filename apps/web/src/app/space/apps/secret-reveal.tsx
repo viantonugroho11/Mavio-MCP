@@ -1,10 +1,11 @@
 "use client";
 
+import type React from "react";
 import { useState } from "react";
 import { Button, CopyButton } from "@/components/ui";
 
 /** A secret shown once. Masked until asked, copyable either way. It cannot be retrieved again. */
-export function SecretReveal({ secret, label = "Client secret" }: { secret: string; label?: string }): JSX.Element {
+export function SecretReveal({ secret, label = "Client secret" }: { secret: string; label?: string }): React.JSX.Element {
   const [show, setShow] = useState(false);
   return (
     <div className="rounded-lg border border-warning/30 bg-warning-muted/50 p-3">
