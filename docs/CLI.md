@@ -58,11 +58,36 @@ mavio import openapi --id petstore \
 
 ```
 --id <serverId>
---dsn <postgres://…>
+--dialect <postgres|mysql|sqlite>   Default: postgres
+--dsn <postgres://… | mysql://… | sqlite:///path>
 --tables <a,b,c>         Comma-separated allowlist (default: all)
 --read-only              Read-only mode (default: true)
 --workspace <ws>
 --project <proj>
+```
+
+### `mavio import mongodb`
+
+```
+--id <serverId>
+--uri <mongodb://…>
+--database <db>          Default: from uri
+--collections <a,b,c>    Comma-separated allowlist (default: all)
+```
+
+### `mavio import redis`
+
+```
+--id <serverId>
+--url <redis://…>
+```
+
+### `mavio import kafka`
+
+```
+--id <serverId>
+--brokers <host:port,…>
+--topics <a,b,c>         Comma-separated topic allowlist (default: all)
 ```
 
 ### `mavio import graphql`

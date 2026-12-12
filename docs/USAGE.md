@@ -42,11 +42,12 @@ mavio import openapi --id petstore \
   --api http://localhost:4000 --key $KEY
 ```
 
-## Scenario 2 — Import a Postgres database (read-only)
+## Scenario 2 — Import a database (read-only)
 
 ```bash
 mavio import sql \
   --id analytics \
+  --dialect postgres \
   --dsn "postgres://reader:pw@warehouse:5432/analytics" \
   --tables events,users \
   --read-only \

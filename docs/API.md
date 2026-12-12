@@ -78,7 +78,10 @@ Full-duplex. Client sends JSON-RPC frames; server writes correlated responses. 1
 | Method | Path | Guard | Notes |
 |---|---|---|---|
 | POST | `/api/imports/openapi` | `server:import.submit` | `{ id, url?, path?, baseUrl?, workspaceId, projectId, upstreamOAuthProvider? }` |
-| POST | `/api/imports/sql` | `server:import.submit` | `{ id, dsn, tables?, readOnly?, workspaceId, projectId, upstreamOAuthProvider? }` |
+| POST | `/api/imports/sql` | `server:import.submit` | `{ id, dialect?: postgres\|mysql\|sqlite, dsn, tables?, readOnly?, workspaceId, projectId, upstreamOAuthProvider? }` |
+| POST | `/api/imports/mongodb` | `server:import.submit` | `{ id, uri, database?, allowedCollections?, workspaceId, projectId, upstreamOAuthProvider? }` |
+| POST | `/api/imports/redis` | `server:import.submit` | `{ id, url, workspaceId, projectId, upstreamOAuthProvider? }` |
+| POST | `/api/imports/kafka` | `server:import.submit` | `{ id, brokers, allowedTopics?, workspaceId, projectId, upstreamOAuthProvider? }` |
 | POST | `/api/imports/graphql` | `server:import.submit` | `{ id, endpoint, headers?, auth?, selectionDepth?, upstreamOAuthProvider? }` |
 | POST | `/api/imports/mcp` | `server:import.submit` | `{ id, transport: stdio\|http\|sse, name?, upstreamOAuthProvider? }` |
 | GET  | `/api/imports/pending` | `server:approve` | admin queue |
