@@ -15,6 +15,7 @@ import {
   type McpTransport,
 } from "@/lib/api";
 import { describeError } from "@/lib/use-async";
+import type { UserCredentialSpec } from "@/lib/api";
 import { Button, ErrorNote, Field, Notice, PageHeader, Panel } from "@/components/ui";
 
 type Kind = "openapi" | "sql" | "graphql" | "mcp";
@@ -156,6 +157,59 @@ function UpstreamField({ value, onChange }: { value: string; onChange: (v: strin
   );
 }
 
+/** Opt-in: every user brings their own key for this server instead of one shared by the admin. */
+function UserKeyField({
+  value,
+  onChange,
+}: {
+  value: UserCredentialSpec | undefined;
+  onChange: (v: UserCredentialSpec | undefined) => void;
+}): React.JSX.Element {
+  const on = value !== undefined;
+  const [names, setNames] = useState("");
+  return (
+    <Field
+      label="Per-user API key (optional)"
+      hint="Each user enters their own key on the server's Connection tab. It is stored encrypted and used only for their calls."
+    >
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? {} : undefined)} />
+        Users supply their own key
+      </label>
+      {on && (
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <input
+            value={value.label ?? ""}
+            onChange={(e) => onChange({ ...value, label: e.target.value || undefined })}
+            placeholder="Label, e.g. GitHub token"
+            className="field-mono"
+          />
+          <input
+            value={value.header ?? ""}
+            onChange={(e) => onChange({ ...value, header: e.target.value || undefined })}
+            placeholder="Header (default Authorization)"
+            className="field-mono"
+          />
+          <input
+            value={names}
+            onChange={(e) => {
+              setNames(e.target.value);
+              const fields = e.target.value
+                .split(",")
+                .map((n) => n.trim())
+                .filter(Boolean)
+                .map((name) => ({ name, secret: !/(url|host|endpoint)$/i.test(name) }));
+              onChange({ ...value, fields: fields.length ? fields : undefined });
+            }}
+            placeholder="Env vars (stdio) / headers, comma-separated"
+            className="field-mono"
+          />
+        </div>
+      )}
+    </Field>
+  );
+}
+
 /** Input for values that may hold credentials: hidden until asked. */
 function SecretInput({
   value,
@@ -192,13 +246,14 @@ function OpenApiForm({ pending, onSubmit }: FormProps): React.JSX.Element {
   const [url, setUrl] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [upstream, setUpstream] = useState("");
+  const [userKey, setUserKey] = useState<UserCredentialSpec | undefined>();
   return (
     <FormShell
       pending={pending}
       label="Import OpenAPI"
       onSubmit={() =>
         onSubmit(async () => {
-          await importOpenApi({ id, ...TARGET, url, baseUrl, upstreamOAuthProvider: upstream || undefined });
+          await importOpenApi({ id, ...TARGET, url, baseUrl, upstreamOAuthProvider: upstream || undefined, userCredential: userKey });
           return `Submitted ${id}`;
         })
       }
@@ -211,6 +266,7 @@ function OpenApiForm({ pending, onSubmit }: FormProps): React.JSX.Element {
         <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com" className="field-mono" />
       </Field>
       <UpstreamField value={upstream} onChange={setUpstream} />
+      <UserKeyField value={userKey} onChange={setUserKey} />
     </FormShell>
   );
 }
@@ -360,6 +416,7 @@ function McpForm({ pending, onSubmit }: FormProps): React.JSX.Element {
   const [envText, setEnvText] = useState("");
   const [secretRef, setSecretRef] = useState("");
   const [upstream, setUpstream] = useState("");
+  const [userKey, setUserKey] = useState<UserCredentialSpec | undefined>();
 
   let envError: string | null = null;
   const env: Record<string, string> = {};
@@ -408,7 +465,7 @@ function McpForm({ pending, onSubmit }: FormProps): React.JSX.Element {
           } else {
             transport = { type: "sse", url: endpoint, headers, auth };
           }
-          await importMcp({ id, ...TARGET, transport, upstreamOAuthProvider: upstream || undefined });
+          await importMcp({ id, ...TARGET, transport, upstreamOAuthProvider: upstream || undefined, userCredential: userKey });
           return `Submitted ${id} (${kind})`;
         })
       }
@@ -466,6 +523,7 @@ function McpForm({ pending, onSubmit }: FormProps): React.JSX.Element {
         </>
       )}
       <UpstreamField value={upstream} onChange={setUpstream} />
+      <UserKeyField value={userKey} onChange={setUserKey} />
     </FormShell>
   );
 }

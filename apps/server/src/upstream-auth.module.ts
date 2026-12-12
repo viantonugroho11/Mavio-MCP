@@ -57,8 +57,85 @@ export class UpstreamProviderRegistry {
   }
 }
 
+/**
+ * Declared on `ServerDescriptor.metadata.userCredential` when each user must
+ * bring their own API key / token for a server (not shared by the admin).
+ * The key is stored per principal in the encrypted vault and injected on
+ * every dispatch made by that principal.
+ */
+export interface UserCredentialSpec {
+  /** Shown in the UI, e.g. "GitHub personal access token". */
+  label?: string;
+  /** HTTP-style transports: header to set. Default "Authorization". */
+  header?: string;
+  /** Prefix before the key. Default "Bearer"; use "" to send the raw key. */
+  scheme?: string;
+  /** stdio transports: env var to set (required for stdio servers). */
+  envVar?: string;
+  /**
+   * Multi-value mode: the user fills one value per field. `name` is the env
+   * var (stdio) or header name (http-style). Overrides header/scheme/envVar.
+   */
+  fields?: UserCredentialField[];
+}
+
+export interface UserCredentialField {
+  name: string;
+  label?: string;
+  /** Hidden input and never echoed back. Default true. */
+  secret?: boolean;
+}
+
+/** Parses the vault payload of a multi-field credential; null when incomplete. */
+export function parseUserFieldValues(
+  spec: UserCredentialSpec,
+  stored: string,
+): Record<string, string> | null {
+  try {
+    const v = JSON.parse(stored) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const f of spec.fields ?? []) {
+      const val = v[f.name];
+      if (typeof val !== "string" || !val) return null;
+      out[f.name] = val;
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function userCredentialSpec(descriptor: ServerDescriptor): UserCredentialSpec | undefined {
+  const spec = (descriptor.metadata as { userCredential?: UserCredentialSpec } | undefined)
+    ?.userCredential;
+  return spec && typeof spec === "object" ? spec : undefined;
+}
+
+/** Vault provider id under which a user's key for `serverId` is stored. */
+export function userCredentialProviderId(serverId: string): string {
+  return `user-key:${serverId}`;
+}
+
+export function injectUserCredential(
+  spec: UserCredentialSpec,
+  key: string,
+  transportType: string,
+): DispatchInjection {
+  if (spec.fields?.length) {
+    const values = parseUserFieldValues(spec, key);
+    if (!values) return {};
+    return transportType === "stdio" ? { env: values } : { headers: values };
+  }
+  if (transportType === "stdio") {
+    return spec.envVar ? { env: { [spec.envVar]: key } } : {};
+  }
+  const scheme = spec.scheme === undefined ? "Bearer" : spec.scheme;
+  return { headers: { [spec.header ?? "Authorization"]: scheme ? `${scheme} ${key}` : key } };
+}
+
 export type UpstreamResolution =
   | { kind: "skip" }
+  | { kind: "credential_required"; serverId: string; label: string }
   | { kind: "consent_required"; providerId: string; consentUrl: string | null }
   | { kind: "ready"; injection: DispatchInjection };
 
@@ -80,6 +157,12 @@ export class UpstreamTokenService {
     principal: Principal | undefined,
     descriptor: ServerDescriptor,
   ): Promise<{ connected: boolean; providerId: string | null }> {
+    const userSpec = userCredentialSpec(descriptor);
+    if (userSpec) {
+      const pid = userCredentialProviderId(descriptor.id);
+      if (!principal) return { connected: false, providerId: pid };
+      return { connected: Boolean(await this.repo.get(principal.id, pid)), providerId: pid };
+    }
     const providerId =
       (descriptor.metadata as { upstreamOAuthProvider?: string } | undefined)?.upstreamOAuthProvider ?? null;
     if (!providerId) return { connected: true, providerId: null };
@@ -94,6 +177,29 @@ export class UpstreamTokenService {
     principal: Principal | undefined,
     descriptor: ServerDescriptor,
   ): Promise<UpstreamResolution> {
+    const userSpec = userCredentialSpec(descriptor);
+    if (userSpec) {
+      const stored = principal
+        ? await this.repo.get(principal.id, userCredentialProviderId(descriptor.id))
+        : null;
+      const complete =
+        stored && (!userSpec.fields?.length || parseUserFieldValues(userSpec, stored.accessToken));
+      if (!complete) {
+        this.metrics.upstreamTokenDenied.inc({
+          provider: userCredentialProviderId(descriptor.id),
+          reason: principal ? "no_credential" : "no_principal",
+        });
+        return {
+          kind: "credential_required",
+          serverId: descriptor.id,
+          label: userSpec.label ?? "API key",
+        };
+      }
+      return {
+        kind: "ready",
+        injection: injectUserCredential(userSpec, stored!.accessToken, descriptor.transport.type),
+      };
+    }
     const providerId = (descriptor.metadata as { upstreamOAuthProvider?: string } | undefined)
       ?.upstreamOAuthProvider;
     if (!providerId) return { kind: "skip" };

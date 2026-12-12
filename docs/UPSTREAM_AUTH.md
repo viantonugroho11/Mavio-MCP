@@ -214,3 +214,19 @@ upstream.token.expired   # (planned) refresh cycle emits when reconsent triggere
 
 - `AwsKmsKeyWrapper`, `GcpKmsKeyWrapper` — planned as marketplace plugins (`@mavio-plugin/kek-*`). `VaultTransitKeyWrapper` ships in-tree in v1.2.
 - Web-console consent chip UX — the `-32020 { consentUrl }` shape is stable; the console side is on the Phase 5.4 roadmap.
+
+## Per-user API keys (user brings own key)
+
+For tools whose key belongs to each user, not the admin, set `metadata.userCredential` on the server
+(Import page → **Per-user API key**, or the `userCredential` field on any `/api/imports/*` call):
+
+```json
+{ "userCredential": { "label": "GitHub token", "header": "Authorization", "scheme": "Bearer" } }
+```
+
+- `header` / `scheme`: HTTP-style transports. Defaults `Authorization` / `Bearer`; `scheme: ""` sends the raw key.
+- `envVar`: required for stdio servers; the key is set as this env var for that user's calls.
+- Each user enters the key on the server's **Connection** tab (`PUT /api/servers/:id/credential`, `DELETE` to remove,
+  `GET` returns only `configured`). Keys are write-only, stored in the same encrypted vault as OAuth tokens
+  under provider id `user-key:<serverId>`, and used only for that user's calls.
+- No key stored → JSON-RPC error `-32021` (`data: { serverId, label }`) instead of the call going out unauthenticated.

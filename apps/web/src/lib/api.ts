@@ -27,6 +27,46 @@ export interface ServerRow {
   approvedBy?: string;
   approvedAt?: string;
   rejectionReason?: string;
+  metadata?: { userCredential?: UserCredentialSpec; [k: string]: unknown };
+}
+
+/** Server needs each user to supply their own API key. */
+export interface UserCredentialSpec {
+  label?: string;
+  header?: string;
+  scheme?: string;
+  envVar?: string;
+  fields?: { name: string; label?: string; secret?: boolean }[];
+}
+
+export interface UserCredentialStatus {
+  required: boolean;
+  label: string;
+  configured: boolean;
+  updatedAt: string | null;
+  fields?: { name: string; label: string; secret: boolean; value?: string }[];
+}
+
+const credUrl = (id: string): string => `${apiUrl()}/api/servers/${encodeURIComponent(id)}/credential`;
+
+export async function getMyCredential(serverId: string): Promise<UserCredentialStatus> {
+  const res = await req(credUrl(serverId), { headers: authHeaders(), cache: "no-store" });
+  if (!res.ok) throw new Error(res.status === 401 ? "Log in to manage your key" : `credential ${res.status}`);
+  return res.json();
+}
+
+export async function setMyCredential(serverId: string, key: string | Record<string, string>): Promise<void> {
+  const res = await req(credUrl(serverId), {
+    method: "PUT",
+    headers: { "content-type": "application/json", ...authHeaders() },
+    body: JSON.stringify(typeof key === "string" ? { key } : { values: key }),
+  });
+  if (!res.ok) throw new Error(`save failed (${res.status})`);
+}
+
+export async function clearMyCredential(serverId: string): Promise<void> {
+  const res = await req(credUrl(serverId), { method: "DELETE", headers: authHeaders() });
+  if (!res.ok) throw new Error(`remove failed (${res.status})`);
 }
 
 export interface ToolInfo {
@@ -77,6 +117,7 @@ export async function importOpenApi(body: {
   url?: string;
   baseUrl?: string;
   upstreamOAuthProvider?: string;
+  userCredential?: UserCredentialSpec;
 }): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
   const res = await req(`${apiUrl()}/api/imports/openapi`, {
     method: "POST",
@@ -120,6 +161,7 @@ export async function importMcp(body: {
   name?: string;
   transport: McpTransport;
   upstreamOAuthProvider?: string;
+  userCredential?: UserCredentialSpec;
 }): Promise<{ ok: boolean; approvalStatus: string; snapshotDeferred: boolean }> {
   const res = await req(`${apiUrl()}/api/imports/mcp`, {
     method: "POST",
@@ -609,4 +651,13 @@ export async function getMetricsText(): Promise<string> {
   const res = await req(`${apiUrl()}/metrics`, { cache: "no-store" });
   if (!res.ok) throw new ApiStatusError(res.status, `metrics ${res.status}`);
   return res.text();
+}
+
+export async function setUserCredentialSpec(serverId: string, spec: UserCredentialSpec | null): Promise<void> {
+  const res = await req(`${apiUrl()}/api/servers/${encodeURIComponent(serverId)}/user-credential-spec`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", ...authHeaders() },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error(res.status === 403 ? "Admin permission required" : `save failed (${res.status})`);
 }

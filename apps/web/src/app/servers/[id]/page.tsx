@@ -4,7 +4,7 @@ import type React from "react";
 import Link from "next/link";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { deleteServer, describeServer, listTraces, type PromptInfo, type ResourceInfo } from "@/lib/api";
+import { clearMyCredential, deleteServer, describeServer, getMyCredential, listTraces, setMyCredential, setUserCredentialSpec, type UserCredentialSpec, type PromptInfo, type ResourceInfo } from "@/lib/api";
 import { describeError, useAsync } from "@/lib/use-async";
 import { FAIL_STAGE_LABEL, dateTime, relativeTime, sourceLabel } from "@/lib/format";
 import { ToolExplorer } from "@/components/tool-explorer";
@@ -150,6 +150,12 @@ export default function ServerDetailPage(): React.JSX.Element {
                 ]}
               />
             </Panel>
+            {!!server.metadata?.userCredential && <MyCredential serverId={server.id} />}
+            <CredentialSpecAdmin
+              serverId={server.id}
+              current={server.metadata?.userCredential}
+              onSaved={() => void desc.reload()}
+            />
             <p className="text-xs text-muted">
               Connection settings are fixed at import. To change them, delete the server and import it again.
             </p>
@@ -262,5 +268,165 @@ function PromptList({ prompts }: { prompts: PromptInfo[] }): React.JSX.Element {
         </li>
       ))}
     </ul>
+  );
+}
+
+function MyCredential({ serverId }: { serverId: string }): React.JSX.Element {
+  const status = useAsync(() => getMyCredential(serverId), [serverId]);
+  const [value, setValue] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fields = status.data?.fields;
+  const label = status.data?.label ?? "API key";
+  const configured = status.data?.configured ?? false;
+  const ready = fields?.length
+    ? fields.every((f) => (values[f.name] ?? f.value ?? "").trim())
+    : Boolean(value.trim());
+
+  async function run(fn: () => Promise<void>): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      setValue("");
+      setValues({});
+      await status.reload();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save(): void {
+    if (!ready) return;
+    if (fields?.length) {
+      const out: Record<string, string> = {};
+      for (const f of fields) out[f.name] = (values[f.name] ?? f.value ?? "").trim();
+      void run(() => setMyCredential(serverId, out));
+    } else {
+      void run(() => setMyCredential(serverId, value.trim()));
+    }
+  }
+
+  const inputCls = "min-w-0 flex-1 rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm";
+  return (
+    <Panel className="space-y-3 p-5">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">Your credentials</h3>
+        {status.data && <Badge>{configured ? "Configured" : "Not set"}</Badge>}
+      </div>
+      <p className="text-xs text-muted">
+        This server uses your own {label}. Stored encrypted, used only for your calls. Secret values are never shown again.
+      </p>
+      {status.error && <ErrorNote onRetry={() => void status.reload()}>{status.error}</ErrorNote>}
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        {fields?.length ? (
+          fields.map((f) => (
+            <label key={f.name} className="block space-y-1">
+              <span className="text-xs text-muted">
+                {f.label} <span className="font-mono">({f.name})</span>
+              </span>
+              <input
+                type={f.secret ? "password" : "text"}
+                autoComplete="off"
+                value={values[f.name] ?? f.value ?? ""}
+                onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
+                placeholder={f.secret && configured ? "Paste a new value to replace" : ""}
+                className={`${inputCls} w-full`}
+              />
+            </label>
+          ))
+        ) : (
+          <input
+            type="password"
+            autoComplete="off"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={configured ? "Paste a new key to replace" : `Paste your ${label}`}
+            aria-label={label}
+            className={`${inputCls} w-full`}
+          />
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy || !ready}>
+            {configured ? "Replace" : "Save"}
+          </Button>
+          {configured && (
+            <Button type="button" disabled={busy} onClick={() => void run(() => clearMyCredential(serverId))}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </form>
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </Panel>
+  );
+}
+
+/** Admin: make each user supply their own env vars / headers for this server. */
+function CredentialSpecAdmin({
+  serverId,
+  current,
+  onSaved,
+}: {
+  serverId: string;
+  current: UserCredentialSpec | undefined;
+  onSaved: () => void;
+}): React.JSX.Element {
+  const [names, setNames] = useState((current?.fields ?? []).map((f) => f.name).join(", "));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(spec: UserCredentialSpec | null): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await setUserCredentialSpec(serverId, spec);
+      onSaved();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fields = names
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean)
+    .map((name) => ({ name, secret: !/(url|host|endpoint)$/i.test(name) }));
+
+  return (
+    <Panel className="space-y-3 p-5">
+      <h3 className="text-sm font-medium">Per-user credentials (admin)</h3>
+      <p className="text-xs text-muted">
+        List the env vars (stdio) or headers (http) each user must fill in themselves, comma-separated. Leave empty and
+        save to turn it off.
+      </p>
+      <input
+        value={names}
+        onChange={(e) => setNames(e.target.value)}
+        placeholder="GRAFANA_URL, GRAFANA_SERVICE_ACCOUNT_TOKEN"
+        className="w-full rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm"
+      />
+      <div className="flex gap-2">
+        <Button
+          disabled={busy}
+          onClick={() => void save(fields.length ? { ...current, label: current?.label, fields } : null)}
+        >
+          {current ? "Update" : "Require per-user credentials"}
+        </Button>
+      </div>
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </Panel>
   );
 }

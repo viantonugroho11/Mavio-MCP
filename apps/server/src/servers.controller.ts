@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Inject, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import type { ServerCapabilities, ServerDescriptor } from "@mavio/core";
 import { Actions } from "@mavio/rbac";
@@ -7,6 +7,7 @@ import { REGISTRY } from "./registry.module.js";
 import { ApiKeyGuard } from "./auth.guard.js";
 import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { RouterService } from "./router.service.js";
+import type { UserCredentialSpec } from "./upstream-auth.module.js";
 
 @Controller("api/servers")
 @UseGuards(ApiKeyGuard, RbacGuard)
@@ -50,6 +51,26 @@ export class ServersController {
     const result = await this.registry.register({ ...body, autoApprove: true });
     await this.router.invalidate(body.id);
     return result;
+  }
+
+  /**
+   * Turn per-user credentials on/off for an existing server (body `null` or
+   * `{}` clears). Only touches metadata.userCredential; approval and
+   * snapshots are untouched. Needs `server:admin`.
+   */
+  @Put(":id/user-credential-spec")
+  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  async setUserCredentialSpec(
+    @Param("id") id: string,
+    @Body() body: UserCredentialSpec | null,
+  ): Promise<{ ok: true; userCredential: UserCredentialSpec | null }> {
+    const current = await this.registry.get(id);
+    const { userCredential: _old, ...rest } = (current.metadata ?? {}) as Record<string, unknown>;
+    const enable = body && (body.fields?.length || body.envVar || body.header || body.label);
+    const metadata = enable ? { ...rest, userCredential: body } : rest;
+    await this.registry.updateSpec(id, { metadata });
+    await this.router.invalidate(id);
+    return { ok: true, userCredential: enable ? body : null };
   }
 
   @Delete(":id")
