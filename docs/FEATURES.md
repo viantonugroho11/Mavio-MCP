@@ -1,31 +1,39 @@
 # Features
 
-Every capability shipped through v1.6.0, plus built-in tools and the console redesign on `main` (unreleased). Grouped by area. Env flags marked `MAVIO_*` are opt-in unless noted; default behavior is a working single-node dev deployment.
+Every capability shipped through v1.11.0. Grouped by area. Env flags marked `MAVIO_*` are opt-in unless noted; default behavior is a working single-node dev deployment.
 
 ## Importers — turn anything into MCP
 
 | Source | Package | Endpoint / CLI |
 |---|---|---|
 | OpenAPI (v3) | `@mavio/import-openapi` | `POST /api/imports/openapi` · `mavio import openapi` |
-| SQL (Postgres) | `@mavio/import-sql` | `POST /api/imports/sql` · `mavio import sql` |
+| Database (PostgreSQL, MySQL, SQLite) | `@mavio/import-sql` | `POST /api/imports/sql` · `mavio import sql --dialect` |
+| MongoDB, Redis, Kafka | `@mavio/import-nosql` | `POST /api/imports/{mongodb,redis,kafka}` · `mavio import mongodb\|redis\|kafka` |
 | GraphQL | `@mavio/import-graphql` | `POST /api/imports/graphql` · `mavio import graphql` |
 | Existing MCP server | `@mavio/import-mcp` | `POST /api/imports/mcp` · `mavio import mcp` |
 
 - **OpenAPI**: pulls operations, resolves `$ref`, maps parameters to a JSON-Schema `inputSchema`.
-- **SQL**: introspects tables/columns/PK/FK; optional allowlist; read-only by default.
+- **SQL**: introspects tables/columns/PK/FK; optional allowlist; read-only by default. Dialects: `postgres` (`BEGIN READ ONLY`), `mysql` (`SET TRANSACTION READ ONLY`), `sqlite` (`query_only`, file path or `sqlite://path`).
+- **MongoDB**: `find_<collection>` and `count_<collection>`. Equality filters only; keys starting with `$` or containing `.` are refused. No write path.
+- **Redis**: `redis_get` (string, hash, list, set, zset) and `redis_scan` (SCAN, never KEYS). No write path.
+- **Kafka**: `kafka_list_topics` and `kafka_read_topic`. Reads the first N messages from the beginning with a throwaway consumer group; offsets are not committed.
 - **GraphQL**: introspection with `inputFields`, `enumValues`, deprecation flags; recursive INPUT_OBJECT expansion (cycle-guarded, depth 3); auto scalar+enum leaf selection.
 - **MCP-mirror**: opens `stdio`/`http`/`sse` transport, sends `initialize` + `tools/list`, snapshots as a Mavio-managed server.
 
 ## Built-in tools — `mavio-builtin`
 
-Default tools served in-process (ADR-033 items 1–3). Off until enabled in YAML; all calls go through `RouterService.callTool`.
+Default tools served in-process (ADR-033). Off until enabled in YAML; all calls go through `RouterService.callTool`.
 
 | Tool | Does | Key config |
 |---|---|---|
 | `http_fetch` | GET/HEAD a URL, returns status, headers, text body | `allowHosts` (required when enabled), `maxBytes`, `timeoutMs`; private addresses blocked |
 | `file_read` | Read a text file or list a folder under the files root | `root`, `maxBytes` |
 | `file_write` | Write a file under the files root | `root`, `maxBytes` |
-| `time` | Current time | `enabled` |
+| `time` | Current time, optionally in an IANA zone | `enabled` |
+| `mavio_files_list`, `mavio_files_stat`, `mavio_files_read`, `mavio_files_write`, `mavio_files_delete` | Files root: list, stat, read, write, delete one file. Folders are never deleted. | `root`, `maxBytes` |
+| `mavio_deploy_artifact`, `mavio_update_artifact`, `mavio_list_artifacts`, `mavio_list_artifact_files`, `mavio_delete_artifact` | Static artifacts served at `/j/<name>/`. Name: a-z, 0-9, hyphen, 1–64 chars. Must include `index.html`. | `jots` (config key kept) |
+| `mavio_deploy_site`, `mavio_update_site`, `mavio_list_sites`, `mavio_list_site_files`, `mavio_delete_site` | Static sites served at `/s/<name>/`. Same shape as artifacts. | `spaces` (config key kept) |
+| `mavio_browser_navigate`, `mavio_browser_read_text`, `mavio_browser_tabs` | Fetch a page into a tab (allow-listed hosts, no JavaScript) and read its visible text | allow-list |
 
 ```yaml
 builtin:
