@@ -11,7 +11,7 @@ import {
 import { describeError } from "@/lib/use-async";
 import { Button, Dialog, ErrorNote, Loading } from "@/components/ui";
 
-const inputCls = "w-full rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm";
+const inputCls = "field-mono";
 
 /**
  * Modal where a user connects a server with their own credentials.

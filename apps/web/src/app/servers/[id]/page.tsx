@@ -343,7 +343,7 @@ function CredentialSpecAdmin({
         value={names}
         onChange={(e) => setNames(e.target.value)}
         placeholder="GRAFANA_URL, GRAFANA_SERVICE_ACCOUNT_TOKEN"
-        className="w-full rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm"
+        className="field-mono"
       />
       <div className="flex gap-2">
         <Button

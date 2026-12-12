@@ -480,7 +480,7 @@ export function Dialog({
         if (e.target === ref.current) onClose();
       }}
       aria-labelledby="dialog-title"
-      className="w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-panel p-0 text-ink shadow-pop"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-rule bg-panel p-0 text-ink shadow-pop"
     >
       {open && (
         <div>
