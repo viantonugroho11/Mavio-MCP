@@ -1,7 +1,7 @@
 # Plan: multiple child accounts per MCP server
 
 Base: `main` @ `491017e` (after PR #42, per-user credentials).
-Status: planning. Not implemented. Open decisions listed at the end.
+Status: phases 1-4 implemented (backend + accounts API). Phase 5 (UI), phase 6 (docs/CHANGELOG) and integration tests for breaker/rate-limit isolation still open.
 
 ## 1. Current state (verified in code on main)
 

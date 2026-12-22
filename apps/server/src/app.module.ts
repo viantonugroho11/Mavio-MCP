@@ -18,6 +18,7 @@ import { RouterController } from "./router.controller.js";
 import { RouterService } from "./router.service.js";
 import { BuiltinRegistration } from "./builtin.registration.js";
 import { ServersController } from "./servers.controller.js";
+import { ServerAccountsController } from "./server-accounts.controller.js";
 import { ImportsController } from "./imports.controller.js";
 import { RbacController } from "./principals.controller.js";
 import { SnapshotsController } from "./snapshots.controller.js";
@@ -96,6 +97,7 @@ class AppBootstrapService implements OnModuleInit {
   controllers: [
     RouterController,
     ServersController,
+    ServerAccountsController,
     ImportsController,
     RbacController,
     SnapshotsController,

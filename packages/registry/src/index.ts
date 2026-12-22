@@ -22,7 +22,13 @@ export {
   type OidcProviderInput,
 } from "./oidc-repo.js";
 export { PluginRepository, type PluginRecord } from "./plugin-repo.js";
-export { ServerAccountRepository, type ServerAccount } from "./account-repo.js";
+export {
+  ServerAccountRepository,
+  AccountStateError,
+  AccountLabelConflictError,
+  type ServerAccount,
+  type AccountPatch,
+} from "./account-repo.js";
 export { defaultAccountId } from "./account-ids.js";
 export {
   AuditRepository,
