@@ -149,7 +149,8 @@ describe("probeAccount", () => {
     expect(res.accountId).toBe("acc_b");
     expect(close).toHaveBeenCalled();
     // Probed the staging endpoint, not the server default.
-    expect(transports.open.mock.calls[0][0].url).toBe("https://b.example");
+    const opened = transports.open.mock.calls[0]?.[0] as { url?: string } | undefined;
+    expect(opened?.url).toBe("https://b.example");
   });
 
   it("does not open a connection when the caller still has to connect", async () => {
