@@ -4,7 +4,27 @@ import { McpSessionStore } from "./mcp-session.store.js";
 import { CircuitBreaker, CircuitOpenError, NotFoundError } from "@mavio/core";
 import { Actions, spaceContextOf, spaceEffectAllows, spaceScopeAllows, type PolicyEngine } from "@mavio/rbac";
 import { Registry, TraceRepository } from "@mavio/registry";
-import type { FailStage, HopRecord } from "@mavio/registry";
+import type { FailStage, HopRecord, ServerAccount } from "@mavio/registry";
+import { parseToolName, withAccountOverrides } from "./qualified-name.js";
+
+const PROBE_TIMEOUT_MS = 10_000;
+
+export interface AccountProbeResult {
+  ok: boolean;
+  accountId: string;
+  code?: "disabled" | "credential_required" | "consent_required" | "upstream_error" | "timeout" | "transport_error";
+  latencyMs?: number;
+  toolCount?: number;
+  error?: string;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
 import { TransportManager, type Session } from "@mavio/transport";
 import {
   CapabilityCache,
@@ -270,9 +290,58 @@ export class RouterService implements OnModuleInit {
     });
   }
 
+  /**
+   * Live connectivity check for one account: opens the account's effective
+   * transport (with the caller's credential injected), sends tools/list and
+   * closes. Never throws for upstream failures; they come back as ok=false.
+   */
+  async probeAccount(
+    principal: Principal | undefined,
+    serverId: string,
+    accountId?: string,
+  ): Promise<AccountProbeResult> {
+    const descriptor = await this.registry.get(serverId);
+    const account = await this.registry.accounts.resolve(serverId, accountId);
+    const base = { accountId: account.id };
+    if (!account.enabled) return { ...base, ok: false, code: "disabled", error: `account ${account.label} is disabled` };
+
+    let effective = withAccountOverrides(descriptor, account.transportOverrides);
+    const upstream = await this.upstream.resolveForDispatch(principal, effective, account.id);
+    if (upstream.kind === "credential_required") {
+      return { ...base, ok: false, code: "credential_required", error: `connect ${upstream.label} for this account first` };
+    }
+    if (upstream.kind === "consent_required") {
+      return { ...base, ok: false, code: "consent_required", error: `upstream consent required: ${upstream.providerId}` };
+    }
+    if (upstream.kind === "ready") effective = applyInjection(effective, upstream.injection);
+
+    const started = Date.now();
+    let session: Session | null = null;
+    try {
+      const reply = await withTimeout(
+        (async () => {
+          session = await this.transports.open(effective.transport);
+          return session.send({ jsonrpc: "2.0", id: `probe-${started}`, method: "tools/list", params: {} });
+        })(),
+        PROBE_TIMEOUT_MS,
+      );
+      const latencyMs = Date.now() - started;
+      if (reply.error) return { ...base, ok: false, code: "upstream_error", latencyMs, error: reply.error.message };
+      const tools = (reply.result as { tools?: unknown[] } | undefined)?.tools ?? [];
+      return { ...base, ok: true, latencyMs, toolCount: Array.isArray(tools) ? tools.length : 0 };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const timedOut = message.startsWith("timed out");
+      return { ...base, ok: false, code: timedOut ? "timeout" : "transport_error", latencyMs: Date.now() - started, error: message };
+    } finally {
+      await (session as Session | null)?.close().catch(() => undefined);
+    }
+  }
+
   private discoveryDeps(principal: Principal | undefined): DiscoveryDeps {
     return {
       listServers: () => this.loadServers(),
+      listAccounts: (id) => this.registry.accounts.list(id),
       loadCapabilities: (id) => this.loadCapabilities(id),
       canInvoke: async (d, tool) => (await this.authorizeTool(principal, d, tool)).allowed,
       isConnected: (d) => this.upstream.connectionStatus(principal, d),
@@ -344,10 +413,11 @@ export class RouterService implements OnModuleInit {
     principal?: Principal,
     sessionId?: string,
   ): Promise<MCPFrame> {
-    const dot = fqName.indexOf(".");
-    if (dot < 0) return errorFrame(frame.id, -32602, "tool name must be namespaced: serverId.toolName");
-    const serverId = fqName.slice(0, dot);
-    const toolName = fqName.slice(dot + 1);
+    const parsed = parseToolName(fqName);
+    if (!parsed) {
+      return errorFrame(frame.id, -32602, "tool name must be serverId.toolName or serverId@accountId.toolName");
+    }
+    const { serverId, toolName } = parsed;
 
     let descriptor: ServerDescriptor;
     try {
@@ -360,6 +430,21 @@ export class RouterService implements OnModuleInit {
     if (descriptor.approvalStatus && descriptor.approvalStatus !== "approved") {
       return errorFrame(frame.id, -32002, `server ${serverId} not approved (status=${descriptor.approvalStatus})`);
     }
+
+    let account: ServerAccount;
+    try {
+      account = await this.registry.accounts.resolve(serverId, parsed.accountId);
+    } catch (err) {
+      if (err instanceof NotFoundError) return errorFrame(frame.id, -32001, err.message);
+      throw err;
+    }
+    if (!account.enabled) {
+      return errorFrame(frame.id, -32002, `account ${account.label} on ${serverId} is disabled`);
+    }
+    // Breaker and rate-limit state are per account so one account's failures
+    // or traffic never throttle another account on the same server.
+    const accountKey = `${serverId}@${account.id}`;
+    const effective = withAccountOverrides(descriptor, account.transportOverrides);
 
     const decision = await this.authorizeTool(principal, descriptor, toolName);
     if (!decision.allowed) return errorFrame(frame.id, -32003, `authz denied: ${decision.reason}`);
@@ -379,7 +464,7 @@ export class RouterService implements OnModuleInit {
       (descriptor.metadata as { rateLimitRpm?: number } | undefined)?.rateLimitRpm ?? 0,
     );
     if (perServerRpm > 0) {
-      const scope = principal ? `${serverId}:${principal.id}` : `${serverId}:anon`;
+      const scope = principal ? `${accountKey}:${principal.id}` : `${accountKey}:anon`;
       const result = await this.limiter.check(scope, perServerRpm, 60);
       if (!result.allowed) {
         this.metrics.rateLimitDenied.inc({ server: serverId, scope });
@@ -404,7 +489,7 @@ export class RouterService implements OnModuleInit {
       }
     }
 
-    const upstream = await this.upstream.resolveForDispatch(principal, descriptor);
+    const upstream = await this.upstream.resolveForDispatch(principal, effective, account.id);
     if (upstream.kind === "credential_required") {
       return {
         jsonrpc: "2.0",
@@ -441,8 +526,8 @@ export class RouterService implements OnModuleInit {
       const dispatched = await withSpan(
         `mavio.router.call ${serverId}.${toolName}`,
         () =>
-          this.breaker.execute(serverId, () =>
-            this.dispatchByKind(descriptor, toolName, schema, args),
+          this.breaker.execute(accountKey, () =>
+            this.dispatchByKind(effective, toolName, schema, args),
           ),
         {
           kind: SpanKind.SERVER,

@@ -19,11 +19,16 @@ const inputCls = "field-mono";
  */
 export function ConnectDialog({
   serverId,
+  accountId,
+  accountLabel,
   open,
   onClose,
   onChanged,
 }: {
   serverId: string;
+  /** Account to connect; omitted means the default account. */
+  accountId?: string;
+  accountLabel?: string;
   open: boolean;
   onClose: () => void;
   onChanged?: (connected: boolean) => void;
@@ -42,10 +47,10 @@ export function ConnectDialog({
     setError(null);
     setValue("");
     setValues({});
-    getMyCredential(serverId)
+    getMyCredential(serverId, accountId)
       .then(setStatus)
       .catch((e: unknown) => setLoadError(describeError(e)));
-  }, [open, serverId]);
+  }, [open, serverId, accountId]);
 
   const fields = status?.fields;
   const label = status?.label ?? "API key";
@@ -62,9 +67,9 @@ export function ConnectDialog({
       if (fields?.length) {
         const out: Record<string, string> = {};
         for (const f of fields) out[f.name] = (values[f.name] ?? f.value ?? "").trim();
-        await setMyCredential(serverId, out);
+        await setMyCredential(serverId, out, accountId);
       } else {
-        await setMyCredential(serverId, value.trim());
+        await setMyCredential(serverId, value.trim(), accountId);
       }
       onChanged?.(true);
       onClose();
@@ -79,7 +84,7 @@ export function ConnectDialog({
     setBusy(true);
     setError(null);
     try {
-      await clearMyCredential(serverId);
+      await clearMyCredential(serverId, accountId);
       onChanged?.(false);
       onClose();
     } catch (e) {
@@ -93,7 +98,11 @@ export function ConnectDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={connected ? `Manage ${serverId} connection` : `Connect to ${serverId}`}
+      title={
+        connected
+          ? `Manage ${accountLabel ?? serverId} connection`
+          : `Connect to ${accountLabel ?? serverId}`
+      }
       footer={
         <>
           {connected && (

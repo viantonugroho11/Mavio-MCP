@@ -6,6 +6,8 @@ import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, type SearchHit, type SearchOpti
 export interface DiscoveryDeps {
   /** Region-filtered server list. */
   listServers(): Promise<ServerDescriptor[]>;
+  /** Child accounts of a server. Optional so callers without accounts still work. */
+  listAccounts?(serverId: string): Promise<Array<{ id: string; label: string; isDefault: boolean; enabled: boolean }>>;
   loadCapabilities(serverId: string): Promise<ServerCapabilities | null>;
   canInvoke(descriptor: ServerDescriptor, toolName: string): Promise<boolean>;
   isConnected(descriptor: ServerDescriptor): Promise<{ connected: boolean; providerId: string | null }>;
@@ -84,6 +86,7 @@ export async function listServers(deps: DiscoveryDeps, args: Record<string, unkn
     }
     if (!visible) continue;
     const { connected, providerId } = await deps.isConnected(s);
+    const accounts = deps.listAccounts ? await deps.listAccounts(s.id) : [];
     out.push({
       id: s.id,
       name: s.name,
@@ -91,6 +94,14 @@ export async function listServers(deps: DiscoveryDeps, args: Record<string, unkn
       health: s.status ?? "unknown",
       connected,
       ...(providerId ? { upstreamProvider: providerId } : {}),
+      // Agents call `${id}@${account.id}.tool` to pick one; no selector means the default.
+      ...(accounts.length > 1
+        ? {
+            accounts: accounts
+              .filter((a) => a.enabled)
+              .map((a) => ({ id: a.id, label: a.label, isDefault: a.isDefault })),
+          }
+        : {}),
     });
   }
   return { servers: out };

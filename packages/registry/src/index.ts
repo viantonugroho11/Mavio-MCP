@@ -8,6 +8,7 @@ import type {
 } from "@mavio/core";
 import { NotFoundError } from "@mavio/core";
 import type { Database } from "./schema.js";
+import { ServerAccountRepository } from "./account-repo.js";
 
 export { createDb } from "./db.js";
 export type { Database } from "./schema.js";
@@ -21,6 +22,14 @@ export {
   type OidcProviderInput,
 } from "./oidc-repo.js";
 export { PluginRepository, type PluginRecord } from "./plugin-repo.js";
+export {
+  ServerAccountRepository,
+  AccountStateError,
+  AccountLabelConflictError,
+  type ServerAccount,
+  type AccountPatch,
+} from "./account-repo.js";
+export { defaultAccountId } from "./account-ids.js";
 export {
   AuditRepository,
   type AuditLogInput,
@@ -83,7 +92,11 @@ export interface RegisterInput extends Omit<ServerDescriptor, "version"> {
 }
 
 export class Registry {
-  constructor(private readonly db: Kysely<Database>) {}
+  readonly accounts: ServerAccountRepository;
+
+  constructor(private readonly db: Kysely<Database>) {
+    this.accounts = new ServerAccountRepository(db);
+  }
 
   async register(input: RegisterInput): Promise<ServerDescriptor> {
     const approvalStatus = input.autoApprove ? "approved" : "pending";
@@ -122,6 +135,7 @@ export class Registry {
       )
       .returningAll()
       .executeTakeFirstOrThrow();
+    await this.accounts.ensureDefault(row.id);
     return this.toDescriptor(row);
   }
 

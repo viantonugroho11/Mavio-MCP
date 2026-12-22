@@ -22,6 +22,7 @@ import type { Redis } from "@mavio/cache";
 import { REDIS, REDIS_SUB } from "./cache.module.js";
 import type { Kysely } from "kysely";
 import type { Database } from "@mavio/registry";
+import { defaultAccountId } from "@mavio/registry";
 import type { MavioMetrics } from "@mavio/observability";
 import { REGISTRY_DB } from "./registry.module.js";
 import { METRICS } from "./observability.module.js";
@@ -111,9 +112,12 @@ export function userCredentialSpec(descriptor: ServerDescriptor): UserCredential
   return spec && typeof spec === "object" ? spec : undefined;
 }
 
-/** Vault provider id under which a user's key for `serverId` is stored. */
-export function userCredentialProviderId(serverId: string): string {
-  return `user-key:${serverId}`;
+/**
+ * Vault provider id under which a user's key for one server account is stored.
+ * Keyed by account id (not server id) so each child account has its own key.
+ */
+export function userCredentialProviderId(accountId: string): string {
+  return `user-key:${accountId}`;
 }
 
 export function injectUserCredential(
@@ -156,10 +160,11 @@ export class UpstreamTokenService {
   async connectionStatus(
     principal: Principal | undefined,
     descriptor: ServerDescriptor,
+    accountId: string = defaultAccountId(descriptor.id),
   ): Promise<{ connected: boolean; providerId: string | null }> {
     const userSpec = userCredentialSpec(descriptor);
     if (userSpec) {
-      const pid = userCredentialProviderId(descriptor.id);
+      const pid = userCredentialProviderId(accountId);
       if (!principal) return { connected: false, providerId: pid };
       return { connected: Boolean(await this.repo.get(principal.id, pid)), providerId: pid };
     }
@@ -176,17 +181,18 @@ export class UpstreamTokenService {
   async resolveForDispatch(
     principal: Principal | undefined,
     descriptor: ServerDescriptor,
+    accountId: string = defaultAccountId(descriptor.id),
   ): Promise<UpstreamResolution> {
     const userSpec = userCredentialSpec(descriptor);
     if (userSpec) {
       const stored = principal
-        ? await this.repo.get(principal.id, userCredentialProviderId(descriptor.id))
+        ? await this.repo.get(principal.id, userCredentialProviderId(accountId))
         : null;
       const complete =
         stored && (!userSpec.fields?.length || parseUserFieldValues(userSpec, stored.accessToken));
       if (!complete) {
         this.metrics.upstreamTokenDenied.inc({
-          provider: userCredentialProviderId(descriptor.id),
+          provider: userCredentialProviderId(accountId),
           reason: principal ? "no_credential" : "no_principal",
         });
         return {

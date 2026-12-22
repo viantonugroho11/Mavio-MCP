@@ -4,6 +4,27 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-22
+
+### Added — Multiple accounts per MCP server
+- One server can hold several child accounts (for example Grafana prod and staging) without
+  registering the same tool twice. Each account has its own endpoint overrides and its own
+  per-user credential. Tool definitions stay on the server.
+- Accounts API: `GET|POST /api/servers/:id/accounts`, `PATCH|DELETE /api/servers/:id/accounts/:accountId`.
+  Reads need `server:read`; changes need `server:admin`. Header and env values are never returned.
+- Per-account credentials: `GET|PUT|DELETE /api/servers/:id/accounts/:accountId/credential`.
+- Agents pick an account with `serverId@accountId.toolName`. Calls without the selector use the default account.
+- Console: an Accounts panel on the server's Connection tab lists accounts, with add, set default,
+  enable/disable, delete, and Connect/Manage per account for servers that take per-user credentials.
+- Circuit breaker and rate limit are per account, so one account's failures or traffic do not affect another.
+- `POST /api/servers/:id/accounts/:accountId/test` checks one account live (tools/list with the caller's credential, 10 s timeout).
+- Console: Test and Edit per account. Edit changes the endpoint and headers/env as JSON; stored secrets stay when left masked.
+- `mavio_list_servers` includes a server's enabled accounts when it has more than one, so agents can pick one.
+
+### Changed
+- Existing servers get one `default` account on upgrade. Existing per-user credentials move to that account
+  (provider id `user-key:<serverId>` becomes `user-key:<accountId>`). No client changes are needed.
+
 ## [1.12.0] — 2026-12-12
 
 ### Added — Per-user credentials for MCP servers

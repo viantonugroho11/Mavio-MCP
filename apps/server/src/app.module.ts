@@ -18,6 +18,7 @@ import { RouterController } from "./router.controller.js";
 import { RouterService } from "./router.service.js";
 import { BuiltinRegistration } from "./builtin.registration.js";
 import { ServersController } from "./servers.controller.js";
+import { ServerAccountsController } from "./server-accounts.controller.js";
 import { ImportsController } from "./imports.controller.js";
 import { RbacController } from "./principals.controller.js";
 import { SnapshotsController } from "./snapshots.controller.js";
@@ -40,7 +41,7 @@ import { MarketplaceController } from "./marketplace.controller.js";
 import { UpstreamAuthModule } from "./upstream-auth.module.js";
 import { UpstreamAuthController } from "./upstream-auth.controller.js";
 import { UpstreamAdminController } from "./upstream-admin.controller.js";
-import { UserCredentialsController } from "./user-credentials.controller.js";
+import { AccountCredentialsController, UserCredentialsController, UserCredentialsService } from "./user-credentials.controller.js";
 import { VaultAdminController } from "./vault-admin.controller.js";
 import { EventsController } from "./events.controller.js";
 import { EventDispatcherService } from "./event-dispatcher.service.js";
@@ -96,6 +97,7 @@ class AppBootstrapService implements OnModuleInit {
   controllers: [
     RouterController,
     ServersController,
+    ServerAccountsController,
     ImportsController,
     RbacController,
     SnapshotsController,
@@ -113,6 +115,7 @@ class AppBootstrapService implements OnModuleInit {
     UpstreamAuthController,
     UpstreamAdminController,
     UserCredentialsController,
+    AccountCredentialsController,
     VaultAdminController,
     EventsController,
     TraceController,
@@ -125,6 +128,7 @@ class AppBootstrapService implements OnModuleInit {
     SpaceSharingController,
   ],
   providers: [
+    UserCredentialsService,
     RouterService,
     BuiltinRegistration,
     ApiKeyGuard,
