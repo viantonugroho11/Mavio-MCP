@@ -10,6 +10,7 @@ import { SESSION_STORE } from "./session.module.js";
 import { AuditService, clientIp } from "./audit.module.js";
 import { UPSTREAM_CREDS_REPO } from "./upstream-auth.tokens.js";
 import { parseUserFieldValues, userCredentialProviderId, userCredentialSpec } from "./upstream-auth.module.js";
+import { defaultAccountId } from "@mavio/registry";
 import { UnauthorizedError } from "@mavio/core";
 
 const MAX_KEY_LENGTH = 8192;
@@ -33,7 +34,7 @@ export class UserCredentialsController {
   @Get()
   async status(@Param("id") id: string, @Req() req: Request) {
     const { principalId, spec } = await this.context(id, req);
-    const stored = await this.repo.get(principalId, userCredentialProviderId(id));
+    const stored = await this.repo.get(principalId, userCredentialProviderId(defaultAccountId(id)));
     const values = spec.fields?.length && stored ? parseUserFieldValues(spec, stored.accessToken) : null;
     return {
       required: true,
@@ -81,7 +82,7 @@ export class UserCredentialsController {
     });
     await this.repo.put({
       principalId,
-      providerId: userCredentialProviderId(id),
+      providerId: userCredentialProviderId(defaultAccountId(id)),
       accessToken: key,
       tokenType: "ApiKey",
     });
@@ -89,7 +90,7 @@ export class UserCredentialsController {
       actorId: principalId,
       actorType: principalType,
       action: "upstream.token.issue",
-      resource: { providerId: userCredentialProviderId(id) },
+      resource: { providerId: userCredentialProviderId(defaultAccountId(id)) },
       outcome: "ok",
       metadata: { mode: "user-key" },
       ip: clientIp(req),
@@ -100,12 +101,12 @@ export class UserCredentialsController {
   @Delete()
   async clear(@Param("id") id: string, @Req() req: Request) {
     const { principalId, principalType } = await this.context(id, req);
-    await this.repo.revoke(principalId, userCredentialProviderId(id));
+    await this.repo.revoke(principalId, userCredentialProviderId(defaultAccountId(id)));
     this.audit.log({
       actorId: principalId,
       actorType: principalType,
       action: "upstream.token.revoke",
-      resource: { providerId: userCredentialProviderId(id) },
+      resource: { providerId: userCredentialProviderId(defaultAccountId(id)) },
       outcome: "ok",
       metadata: { mode: "user-key" },
       ip: clientIp(req),

@@ -1,5 +1,16 @@
 import type { Generated } from "kysely";
 
+export interface ServerAccountsTable {
+  id: string;
+  server_id: string;
+  label: string;
+  is_default: Generated<boolean>;
+  enabled: Generated<boolean>;
+  transport_overrides: unknown;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface ServersTable {
   id: string;
   workspace_id: string;
@@ -292,6 +303,7 @@ export interface Database {
   plugins: PluginsTable;
   audit_logs: AuditLogsTable;
   principal_upstream_credentials: PrincipalUpstreamCredentialsTable;
+  server_accounts: ServerAccountsTable;
   event_routes: EventRoutesTable;
   invocation_traces: InvocationTracesTable;
   space_apps: SpaceAppsTable;

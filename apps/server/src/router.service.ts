@@ -4,7 +4,8 @@ import { McpSessionStore } from "./mcp-session.store.js";
 import { CircuitBreaker, CircuitOpenError, NotFoundError } from "@mavio/core";
 import { Actions, spaceContextOf, spaceEffectAllows, spaceScopeAllows, type PolicyEngine } from "@mavio/rbac";
 import { Registry, TraceRepository } from "@mavio/registry";
-import type { FailStage, HopRecord } from "@mavio/registry";
+import type { FailStage, HopRecord, ServerAccount } from "@mavio/registry";
+import { parseToolName, withAccountOverrides } from "./qualified-name.js";
 import { TransportManager, type Session } from "@mavio/transport";
 import {
   CapabilityCache,
@@ -344,10 +345,11 @@ export class RouterService implements OnModuleInit {
     principal?: Principal,
     sessionId?: string,
   ): Promise<MCPFrame> {
-    const dot = fqName.indexOf(".");
-    if (dot < 0) return errorFrame(frame.id, -32602, "tool name must be namespaced: serverId.toolName");
-    const serverId = fqName.slice(0, dot);
-    const toolName = fqName.slice(dot + 1);
+    const parsed = parseToolName(fqName);
+    if (!parsed) {
+      return errorFrame(frame.id, -32602, "tool name must be serverId.toolName or serverId@accountId.toolName");
+    }
+    const { serverId, toolName } = parsed;
 
     let descriptor: ServerDescriptor;
     try {
@@ -360,6 +362,21 @@ export class RouterService implements OnModuleInit {
     if (descriptor.approvalStatus && descriptor.approvalStatus !== "approved") {
       return errorFrame(frame.id, -32002, `server ${serverId} not approved (status=${descriptor.approvalStatus})`);
     }
+
+    let account: ServerAccount;
+    try {
+      account = await this.registry.accounts.resolve(serverId, parsed.accountId);
+    } catch (err) {
+      if (err instanceof NotFoundError) return errorFrame(frame.id, -32001, err.message);
+      throw err;
+    }
+    if (!account.enabled) {
+      return errorFrame(frame.id, -32002, `account ${account.label} on ${serverId} is disabled`);
+    }
+    // Breaker and rate-limit state are per account so one account's failures
+    // or traffic never throttle another account on the same server.
+    const accountKey = `${serverId}@${account.id}`;
+    const effective = withAccountOverrides(descriptor, account.transportOverrides);
 
     const decision = await this.authorizeTool(principal, descriptor, toolName);
     if (!decision.allowed) return errorFrame(frame.id, -32003, `authz denied: ${decision.reason}`);
@@ -379,7 +396,7 @@ export class RouterService implements OnModuleInit {
       (descriptor.metadata as { rateLimitRpm?: number } | undefined)?.rateLimitRpm ?? 0,
     );
     if (perServerRpm > 0) {
-      const scope = principal ? `${serverId}:${principal.id}` : `${serverId}:anon`;
+      const scope = principal ? `${accountKey}:${principal.id}` : `${accountKey}:anon`;
       const result = await this.limiter.check(scope, perServerRpm, 60);
       if (!result.allowed) {
         this.metrics.rateLimitDenied.inc({ server: serverId, scope });
@@ -404,7 +421,7 @@ export class RouterService implements OnModuleInit {
       }
     }
 
-    const upstream = await this.upstream.resolveForDispatch(principal, descriptor);
+    const upstream = await this.upstream.resolveForDispatch(principal, effective, account.id);
     if (upstream.kind === "credential_required") {
       return {
         jsonrpc: "2.0",
@@ -441,8 +458,8 @@ export class RouterService implements OnModuleInit {
       const dispatched = await withSpan(
         `mavio.router.call ${serverId}.${toolName}`,
         () =>
-          this.breaker.execute(serverId, () =>
-            this.dispatchByKind(descriptor, toolName, schema, args),
+          this.breaker.execute(accountKey, () =>
+            this.dispatchByKind(effective, toolName, schema, args),
           ),
         {
           kind: SpanKind.SERVER,

@@ -510,4 +510,46 @@ async function applyAll(db: Kysely<any>): Promise<void> {
     );
   `.execute(db);
 
+
+  // Multi-account servers (docs/plans/multi-account-servers.md). One server can
+  // have several child accounts; each account owns its own credential and
+  // transport overrides. Account ids are dot- and @-free so they can appear in
+  // the `serverId@accountId.tool` selector.
+  await sql`
+    CREATE TABLE IF NOT EXISTS server_accounts (
+      id                  text PRIMARY KEY CHECK (id !~ '[.@]'),
+      server_id           text NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+      label               text NOT NULL,
+      is_default          boolean NOT NULL DEFAULT false,
+      enabled             boolean NOT NULL DEFAULT true,
+      transport_overrides jsonb NOT NULL DEFAULT '{}'::jsonb,
+      created_at          timestamptz NOT NULL DEFAULT now(),
+      updated_at          timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (server_id, label)
+    );
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS server_accounts_one_default_idx
+      ON server_accounts (server_id) WHERE is_default;
+  `.execute(db);
+
+  // Backfill: every existing server gets a default account. The id formula
+  // must match defaultAccountId() in account-ids.ts.
+  await sql`
+    INSERT INTO server_accounts (id, server_id, label, is_default)
+    SELECT 'acc_' || substr(md5(s.id), 1, 16), s.id, 'default', true
+    FROM servers s
+    ON CONFLICT DO NOTHING;
+  `.execute(db);
+
+  // Re-key existing per-user credentials from the server to its default account.
+  // Idempotent: rows already keyed by account id no longer match the server id.
+  await sql`
+    UPDATE principal_upstream_credentials c
+    SET provider_id = 'user-key:' || a.id
+    FROM server_accounts a
+    WHERE a.is_default AND c.provider_id = 'user-key:' || a.server_id;
+  `.execute(db);
+
 }
