@@ -95,14 +95,16 @@ endpoint overrides and its own per-user credential. Tool definitions stay on the
 | POST | `/api/servers/:id/accounts` | `server:admin` | `{ label, transportOverrides? }`. Label is a slug (`a-z 0-9 _ -`, max 63). |
 | PATCH | `/api/servers/:id/accounts/:accountId` | `server:admin` | `{ label?, enabled?, isDefault?, transportOverrides? }`. |
 | DELETE | `/api/servers/:id/accounts/:accountId` | `server:admin` | Removes the account and its stored credential. The default account cannot be deleted. |
+| POST | `/api/servers/:id/accounts/:accountId/test` | `server:read` + session | Live check: opens the account's endpoint with the caller's credential and runs `tools/list`. Returns `{ ok, accountId, latencyMs?, toolCount?, code?, error? }`. Upstream failures are `ok: false`, not HTTP errors. `code` is one of `disabled`, `credential_required`, `consent_required`, `upstream_error`, `timeout`, `transport_error`. Timeout is 10 s. |
 | GET, PUT, DELETE | `/api/servers/:id/accounts/:accountId/credential` | session | Per-account version of the caller's credential routes above. |
 
 Override keys by transport: `url` and `headers` for http/sse, `command`, `args` and `env` for stdio. An account cannot
-change the transport type. The default account cannot be disabled or unset; set another account as default first.
+change the transport type. Header and env values are returned as `***`. Sending `***` back for a key keeps the stored
+value; any other string replaces it. The default account cannot be disabled or unset; set another account as default first.
 
 Agents select an account with the namespaced name `serverId@accountId.toolName`, for example
 `grafana@acc_3f9a1c0d2b7e4a10.query_prometheus`. Without the `@` part the call goes to the default account, so existing
-clients keep working.
+clients keep working. `mavio_list_servers` lists a server's enabled accounts (`id`, `label`, `isDefault`) when it has more than one.
 
 ## Imports
 

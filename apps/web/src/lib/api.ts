@@ -117,7 +117,7 @@ export async function createAccount(
 export async function updateAccount(
   serverId: string,
   accountId: string,
-  patch: { enabled?: boolean; isDefault?: boolean },
+  patch: { label?: string; enabled?: boolean; isDefault?: boolean; transportOverrides?: Record<string, unknown> },
 ): Promise<ServerAccount> {
   const res = await req(`${accountsUrl(serverId)}/${encodeURIComponent(accountId)}`, {
     method: "PATCH",
@@ -125,6 +125,26 @@ export async function updateAccount(
     body: JSON.stringify(patch),
   });
   if (!res.ok) await accountsError(res, "update account");
+  return res.json();
+}
+
+export interface AccountProbe {
+  ok: boolean;
+  accountId: string;
+  code?: string;
+  latencyMs?: number;
+  toolCount?: number;
+  error?: string;
+}
+
+/** Live check of one account. Upstream failures come back as ok=false, not as an HTTP error. */
+export async function testAccount(serverId: string, accountId: string): Promise<AccountProbe> {
+  const res = await req(`${accountsUrl(serverId)}/${encodeURIComponent(accountId)}/test`, {
+    method: "POST",
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) await accountsError(res, "test account");
   return res.json();
 }
 

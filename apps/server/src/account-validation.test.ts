@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BadRequestException } from "@nestjs/common";
-import { redactOverrides, validateAccountLabel, validateOverrides } from "./account-validation.js";
+import { redactOverrides, restoreMaskedSecrets, validateAccountLabel, validateOverrides } from "./account-validation.js";
 
 describe("validateAccountLabel", () => {
   it("accepts slugs", () => {
@@ -48,5 +48,19 @@ describe("redactOverrides", () => {
     expect(
       redactOverrides({ url: "https://g", headers: { Authorization: "Bearer s" }, env: { TOKEN: "t" } }),
     ).toEqual({ url: "https://g", headers: { Authorization: "***" }, env: { TOKEN: "***" } });
+  });
+});
+
+describe("restoreMaskedSecrets", () => {
+  it("keeps stored values for masked keys and applies real new values", () => {
+    const existing = { headers: { Authorization: "Bearer real", X: "old" }, env: { TOKEN: "t" } };
+    const input = { headers: { Authorization: "***", X: "new" }, env: { TOKEN: "***", NEW: "n" } };
+    expect(restoreMaskedSecrets(input, existing)).toEqual({
+      headers: { Authorization: "Bearer real", X: "new" },
+      env: { TOKEN: "t", NEW: "n" },
+    });
+  });
+  it("leaves a literal mask alone when there is nothing stored for that key", () => {
+    expect(restoreMaskedSecrets({ headers: { A: "***" } }, {})).toEqual({ headers: { A: "***" } });
   });
 });

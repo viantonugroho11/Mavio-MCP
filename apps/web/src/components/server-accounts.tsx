@@ -7,7 +7,9 @@ import {
   deleteAccount,
   getMyCredential,
   listAccounts,
+  testAccount,
   updateAccount,
+  type AccountProbe,
   type ServerAccount,
 } from "@/lib/api";
 import { describeError, useAsync } from "@/lib/use-async";
@@ -33,14 +35,16 @@ export function ServerAccounts({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ServerAccount | null>(null);
 
-  async function act(account: ServerAccount, fn: () => Promise<unknown>): Promise<void> {
+  async function act(account: ServerAccount, fn: () => Promise<unknown>): Promise<boolean> {
     setBusyId(account.id);
     setActionError(null);
     try {
       await fn();
       await accounts.reload();
+      return true;
     } catch (e) {
       setActionError(describeError(e));
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -81,6 +85,7 @@ export function ServerAccounts({
               busy={busyId === a.id}
               onSetDefault={() => void act(a, () => updateAccount(serverId, a.id, { isDefault: true }))}
               onToggle={() => void act(a, () => updateAccount(serverId, a.id, { enabled: !a.enabled }))}
+              onSaveOverrides={(overrides) => act(a, () => updateAccount(serverId, a.id, { transportOverrides: overrides }))}
               onDelete={() => setToDelete(a)}
               onChanged={() => void accounts.reload()}
             />
@@ -113,6 +118,7 @@ function AccountRow({
   busy,
   onSetDefault,
   onToggle,
+  onSaveOverrides,
   onDelete,
   onChanged,
 }: {
@@ -122,10 +128,16 @@ function AccountRow({
   busy: boolean;
   onSetDefault: () => void;
   onToggle: () => void;
+  onSaveOverrides: (overrides: Record<string, unknown>) => Promise<boolean>;
   onDelete: () => void;
   onChanged: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<AccountProbe | null>(null);
+  const [probing, setProbing] = useState(false);
   // Only servers with per-user credentials have a connection state to show.
   const cred = useAsync(
     () => (credentialLabel ? getMyCredential(serverId, account.id) : Promise.resolve(null)),
@@ -148,6 +160,56 @@ function AccountRow({
         <p className="break-all font-mono text-xs text-muted">
           {url ?? "Uses the server's own endpoint"} · <span>{account.id}</span>
         </p>
+        {probe && (
+          <p className={`text-xs ${probe.ok ? "text-success" : "text-danger"}`}>
+            {probe.ok
+              ? `Reachable · ${probe.toolCount ?? 0} tools · ${probe.latencyMs ?? 0} ms`
+              : `Not reachable${probe.code ? ` (${probe.code})` : ""}: ${probe.error ?? "unknown error"}`}
+          </p>
+        )}
+        {editing && (
+          <div className="space-y-2 pt-2">
+            <textarea
+              aria-label="Transport overrides JSON"
+              className={`${inputCls} min-h-32 w-full`}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              disabled={busy}
+            />
+            <p className="text-xs text-muted">
+              Masked values (***) keep the stored secret. Type a new value to replace it.
+            </p>
+            {draftError && <p className="text-xs text-danger">{draftError}</p>}
+            <div className="flex gap-2">
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => {
+                  let parsed: unknown;
+                  try {
+                    parsed = JSON.parse(draft || "{}");
+                  } catch {
+                    setDraftError("Not valid JSON");
+                    return;
+                  }
+                  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+                    setDraftError("Must be a JSON object");
+                    return;
+                  }
+                  setDraftError(null);
+                  void onSaveOverrides(parsed as Record<string, unknown>).then((ok) => {
+                    if (ok) setEditing(false);
+                  });
+                }}
+              >
+                Save overrides
+              </Button>
+              <Button disabled={busy} onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {credentialLabel && (
@@ -155,6 +217,31 @@ function AccountRow({
             {connected ? "Manage" : "Connect"}
           </Button>
         )}
+        <Button
+          disabled={busy || probing}
+          onClick={async () => {
+            setProbing(true);
+            try {
+              setProbe(await testAccount(serverId, account.id));
+            } catch (e) {
+              setProbe({ ok: false, accountId: account.id, error: describeError(e) });
+            } finally {
+              setProbing(false);
+            }
+          }}
+        >
+          {probing ? "Testing…" : "Test"}
+        </Button>
+        <Button
+          disabled={busy || editing}
+          onClick={() => {
+            setDraft(JSON.stringify(account.transportOverrides, null, 2));
+            setDraftError(null);
+            setEditing(true);
+          }}
+        >
+          Edit
+        </Button>
         {!account.isDefault && (
           <Button disabled={busy} onClick={onSetDefault}>
             Set default

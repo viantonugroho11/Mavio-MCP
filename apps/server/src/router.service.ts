@@ -6,6 +6,25 @@ import { Actions, spaceContextOf, spaceEffectAllows, spaceScopeAllows, type Poli
 import { Registry, TraceRepository } from "@mavio/registry";
 import type { FailStage, HopRecord, ServerAccount } from "@mavio/registry";
 import { parseToolName, withAccountOverrides } from "./qualified-name.js";
+
+const PROBE_TIMEOUT_MS = 10_000;
+
+export interface AccountProbeResult {
+  ok: boolean;
+  accountId: string;
+  code?: "disabled" | "credential_required" | "consent_required" | "upstream_error" | "timeout" | "transport_error";
+  latencyMs?: number;
+  toolCount?: number;
+  error?: string;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
 import { TransportManager, type Session } from "@mavio/transport";
 import {
   CapabilityCache,
@@ -271,9 +290,58 @@ export class RouterService implements OnModuleInit {
     });
   }
 
+  /**
+   * Live connectivity check for one account: opens the account's effective
+   * transport (with the caller's credential injected), sends tools/list and
+   * closes. Never throws for upstream failures; they come back as ok=false.
+   */
+  async probeAccount(
+    principal: Principal | undefined,
+    serverId: string,
+    accountId?: string,
+  ): Promise<AccountProbeResult> {
+    const descriptor = await this.registry.get(serverId);
+    const account = await this.registry.accounts.resolve(serverId, accountId);
+    const base = { accountId: account.id };
+    if (!account.enabled) return { ...base, ok: false, code: "disabled", error: `account ${account.label} is disabled` };
+
+    let effective = withAccountOverrides(descriptor, account.transportOverrides);
+    const upstream = await this.upstream.resolveForDispatch(principal, effective, account.id);
+    if (upstream.kind === "credential_required") {
+      return { ...base, ok: false, code: "credential_required", error: `connect ${upstream.label} for this account first` };
+    }
+    if (upstream.kind === "consent_required") {
+      return { ...base, ok: false, code: "consent_required", error: `upstream consent required: ${upstream.providerId}` };
+    }
+    if (upstream.kind === "ready") effective = applyInjection(effective, upstream.injection);
+
+    const started = Date.now();
+    let session: Session | null = null;
+    try {
+      const reply = await withTimeout(
+        (async () => {
+          session = await this.transports.open(effective.transport);
+          return session.send({ jsonrpc: "2.0", id: `probe-${started}`, method: "tools/list", params: {} });
+        })(),
+        PROBE_TIMEOUT_MS,
+      );
+      const latencyMs = Date.now() - started;
+      if (reply.error) return { ...base, ok: false, code: "upstream_error", latencyMs, error: reply.error.message };
+      const tools = (reply.result as { tools?: unknown[] } | undefined)?.tools ?? [];
+      return { ...base, ok: true, latencyMs, toolCount: Array.isArray(tools) ? tools.length : 0 };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const timedOut = message.startsWith("timed out");
+      return { ...base, ok: false, code: timedOut ? "timeout" : "transport_error", latencyMs: Date.now() - started, error: message };
+    } finally {
+      await (session as Session | null)?.close().catch(() => undefined);
+    }
+  }
+
   private discoveryDeps(principal: Principal | undefined): DiscoveryDeps {
     return {
       listServers: () => this.loadServers(),
+      listAccounts: (id) => this.registry.accounts.list(id),
       loadCapabilities: (id) => this.loadCapabilities(id),
       canInvoke: async (d, tool) => (await this.authorizeTool(principal, d, tool)).allowed,
       isConnected: (d) => this.upstream.connectionStatus(principal, d),

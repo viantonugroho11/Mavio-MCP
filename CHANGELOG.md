@@ -17,6 +17,9 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 - Console: an Accounts panel on the server's Connection tab lists accounts, with add, set default,
   enable/disable, delete, and Connect/Manage per account for servers that take per-user credentials.
 - Circuit breaker and rate limit are per account, so one account's failures or traffic do not affect another.
+- `POST /api/servers/:id/accounts/:accountId/test` checks one account live (tools/list with the caller's credential, 10 s timeout).
+- Console: Test and Edit per account. Edit changes the endpoint and headers/env as JSON; stored secrets stay when left masked.
+- `mavio_list_servers` includes a server's enabled accounts when it has more than one, so agents can pick one.
 
 ### Changed
 - Existing servers get one `default` account on upgrade. Existing per-user credentials move to that account

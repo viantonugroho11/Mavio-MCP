@@ -9,10 +9,12 @@ import {
   Param,
   Patch,
   Post,
+  Req,
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
 import { Actions } from "@mavio/rbac";
+import { UnauthorizedError } from "@mavio/core";
 import {
   AccountLabelConflictError,
   AccountStateError,
@@ -21,10 +23,17 @@ import {
   type ServerAccount,
 } from "@mavio/registry";
 import { REGISTRY } from "./registry.module.js";
+import { RBAC_REPO } from "./rbac.module.js";
+import { SESSION_STORE } from "./session.module.js";
+import { SessionStore } from "./session.store.js";
+import { resolvePrincipalFromRequest } from "./principal-resolver.js";
+import { RouterService, type AccountProbeResult } from "./router.service.js";
+import type { RbacRepository } from "@mavio/registry";
 import { ApiKeyGuard } from "./auth.guard.js";
 import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import {
   redactOverrides,
+  restoreMaskedSecrets,
   validateAccountLabel,
   validateOverrides,
 } from "./account-validation.js";
@@ -45,7 +54,12 @@ interface AccountView {
 @Controller("api/servers/:id/accounts")
 @UseGuards(ApiKeyGuard, RbacGuard)
 export class ServerAccountsController {
-  constructor(@Inject(REGISTRY) private readonly registry: Registry) {}
+  constructor(
+    @Inject(REGISTRY) private readonly registry: Registry,
+    @Inject(RBAC_REPO) private readonly rbac: RbacRepository,
+    @Inject(SESSION_STORE) private readonly sessions: SessionStore,
+    private readonly router: RouterService,
+  ) {}
 
   @Get()
   @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
@@ -85,10 +99,30 @@ export class ServerAccountsController {
       patch.isDefault = body.isDefault;
     }
     if (body?.transportOverrides !== undefined) {
-      patch.transportOverrides = validateOverrides(body.transportOverrides, server.transport.type);
+      const current = await this.registry.accounts.resolve(id, accountId);
+      const restored = restoreMaskedSecrets(body.transportOverrides, current.transportOverrides);
+      patch.transportOverrides = validateOverrides(restored, server.transport.type);
     }
     if (Object.keys(patch).length === 0) throw new BadRequestException("no changes given");
     return guard(async () => view(await this.registry.accounts.update(id, accountId, patch)));
+  }
+
+  /**
+   * Live check of one account: opens its transport with the caller's credential
+   * and runs tools/list. Upstream failures are returned as ok=false, not as HTTP errors.
+   */
+  @Post(":accountId/test")
+  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
+  async test(
+    @Param("id") id: string,
+    @Param("accountId") accountId: string,
+    @Req() req: Request,
+  ): Promise<AccountProbeResult> {
+    const principal = await resolvePrincipalFromRequest(req, this.rbac, { sessions: this.sessions }).catch(
+      () => undefined,
+    );
+    if (!principal) throw new UnauthorizedError("mavio session required — log in first");
+    return this.router.probeAccount(principal, id, accountId);
   }
 
   @Delete(":accountId")

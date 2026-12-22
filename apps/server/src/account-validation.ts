@@ -84,3 +84,25 @@ function isStringRecord(value: unknown): value is Record<string, string> {
     Object.values(value).every((v) => typeof v === "string")
   );
 }
+
+/**
+ * Secrets come back masked ("***"). When a PATCH sends the masked value back
+ * unchanged, keep the stored value for that key instead of overwriting it with
+ * the literal mask. Only headers and env are affected.
+ */
+export function restoreMaskedSecrets(
+  input: unknown,
+  existing: Record<string, unknown>,
+): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  const out: Record<string, unknown> = { ...(input as Record<string, unknown>) };
+  for (const key of ["headers", "env"] as const) {
+    const next = out[key];
+    if (!isStringRecord(next)) continue;
+    const prev = isStringRecord(existing[key]) ? (existing[key] as Record<string, string>) : {};
+    out[key] = Object.fromEntries(
+      Object.entries(next).map(([k, v]) => [k, v === REDACTED && k in prev ? prev[k] : v]),
+    );
+  }
+  return out;
+}
