@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Put, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Inject, Injectable, Param, Put, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { Registry, RbacRepository } from "@mavio/registry";
 import type { PrincipalUpstreamCredentialsRepository } from "@mavio/upstream-auth";
@@ -10,7 +10,6 @@ import { SESSION_STORE } from "./session.module.js";
 import { AuditService, clientIp } from "./audit.module.js";
 import { UPSTREAM_CREDS_REPO } from "./upstream-auth.tokens.js";
 import { parseUserFieldValues, userCredentialProviderId, userCredentialSpec } from "./upstream-auth.module.js";
-import { defaultAccountId } from "@mavio/registry";
 import { UnauthorizedError } from "@mavio/core";
 
 const MAX_KEY_LENGTH = 8192;
@@ -20,8 +19,8 @@ const MAX_KEY_LENGTH = 8192;
  * The caller manages only THEIR OWN key. The key is write-only: it is never
  * returned by any endpoint, only whether one is configured.
  */
-@Controller("api/servers/:id/credential")
-export class UserCredentialsController {
+@Injectable()
+export class UserCredentialsService {
   constructor(
     @Inject(REGISTRY) private readonly registry: Registry,
     @Inject(UPSTREAM_CREDS_REPO)
@@ -31,10 +30,10 @@ export class UserCredentialsController {
     private readonly audit: AuditService,
   ) {}
 
-  @Get()
-  async status(@Param("id") id: string, @Req() req: Request) {
+  async status(id: string, req: Request, accountId?: string) {
     const { principalId, spec } = await this.context(id, req);
-    const stored = await this.repo.get(principalId, userCredentialProviderId(defaultAccountId(id)));
+    const pid = await this.providerId(id, accountId);
+    const stored = await this.repo.get(principalId, pid);
     const values = spec.fields?.length && stored ? parseUserFieldValues(spec, stored.accessToken) : null;
     return {
       required: true,
@@ -51,13 +50,14 @@ export class UserCredentialsController {
     };
   }
 
-  @Put()
   async set(
-    @Param("id") id: string,
-    @Body() body: { key?: string; values?: Record<string, string> },
-    @Req() req: Request,
+    id: string,
+    body: { key?: string; values?: Record<string, string> },
+    req: Request,
+    accountId?: string,
   ) {
     const { principal, principalId, principalType, spec } = await this.context(id, req);
+    const pid = await this.providerId(id, accountId);
     let key = typeof body?.key === "string" ? body.key.trim() : "";
     if (spec.fields?.length) {
       const values: Record<string, string> = {};
@@ -82,7 +82,7 @@ export class UserCredentialsController {
     });
     await this.repo.put({
       principalId,
-      providerId: userCredentialProviderId(defaultAccountId(id)),
+      providerId: pid,
       accessToken: key,
       tokenType: "ApiKey",
     });
@@ -90,7 +90,7 @@ export class UserCredentialsController {
       actorId: principalId,
       actorType: principalType,
       action: "upstream.token.issue",
-      resource: { providerId: userCredentialProviderId(defaultAccountId(id)) },
+      resource: { providerId: pid },
       outcome: "ok",
       metadata: { mode: "user-key" },
       ip: clientIp(req),
@@ -98,20 +98,26 @@ export class UserCredentialsController {
     return { ok: true, configured: true };
   }
 
-  @Delete()
-  async clear(@Param("id") id: string, @Req() req: Request) {
+  async clear(id: string, req: Request, accountId?: string) {
     const { principalId, principalType } = await this.context(id, req);
-    await this.repo.revoke(principalId, userCredentialProviderId(defaultAccountId(id)));
+    const pid = await this.providerId(id, accountId);
+    await this.repo.revoke(principalId, pid);
     this.audit.log({
       actorId: principalId,
       actorType: principalType,
       action: "upstream.token.revoke",
-      resource: { providerId: userCredentialProviderId(defaultAccountId(id)) },
+      resource: { providerId: pid },
       outcome: "ok",
       metadata: { mode: "user-key" },
       ip: clientIp(req),
     });
     return { ok: true, configured: false };
+  }
+
+  /** Vault provider id for the given account, or the default account. Validates the account. */
+  private async providerId(id: string, accountId?: string): Promise<string> {
+    const account = await this.registry.accounts.resolve(id, accountId);
+    return userCredentialProviderId(account.id);
   }
 
   private async context(id: string, req: Request) {
@@ -123,5 +129,52 @@ export class UserCredentialsController {
     const spec = userCredentialSpec(descriptor);
     if (!spec) throw new BadRequestException(`server ${id} does not take per-user credentials`);
     return { principal, principalId: principal.id, principalType: principal.type, spec };
+  }
+}
+
+/** Default-account credential routes: `api/servers/:id/credential`. */
+@Controller("api/servers/:id/credential")
+export class UserCredentialsController {
+  constructor(private readonly creds: UserCredentialsService) {}
+
+  @Get()
+  status(@Param("id") id: string, @Req() req: Request) {
+    return this.creds.status(id, req);
+  }
+
+  @Put()
+  set(@Param("id") id: string, @Body() body: { key?: string; values?: Record<string, string> }, @Req() req: Request) {
+    return this.creds.set(id, body, req);
+  }
+
+  @Delete()
+  clear(@Param("id") id: string, @Req() req: Request) {
+    return this.creds.clear(id, req);
+  }
+}
+
+/** Per-account credential routes: `api/servers/:id/accounts/:accountId/credential`. */
+@Controller("api/servers/:id/accounts/:accountId/credential")
+export class AccountCredentialsController {
+  constructor(private readonly creds: UserCredentialsService) {}
+
+  @Get()
+  status(@Param("id") id: string, @Param("accountId") accountId: string, @Req() req: Request) {
+    return this.creds.status(id, req, accountId);
+  }
+
+  @Put()
+  set(
+    @Param("id") id: string,
+    @Param("accountId") accountId: string,
+    @Body() body: { key?: string; values?: Record<string, string> },
+    @Req() req: Request,
+  ) {
+    return this.creds.set(id, body, req, accountId);
+  }
+
+  @Delete()
+  clear(@Param("id") id: string, @Param("accountId") accountId: string, @Req() req: Request) {
+    return this.creds.clear(id, req, accountId);
   }
 }

@@ -47,16 +47,24 @@ export interface UserCredentialStatus {
   fields?: { name: string; label: string; secret: boolean; value?: string }[];
 }
 
-const credUrl = (id: string): string => `${apiUrl()}/api/servers/${encodeURIComponent(id)}/credential`;
+/** Credential route for the default account, or for one account when `accountId` is given. */
+const credUrl = (id: string, accountId?: string): string =>
+  accountId
+    ? `${apiUrl()}/api/servers/${encodeURIComponent(id)}/accounts/${encodeURIComponent(accountId)}/credential`
+    : `${apiUrl()}/api/servers/${encodeURIComponent(id)}/credential`;
 
-export async function getMyCredential(serverId: string): Promise<UserCredentialStatus> {
-  const res = await req(credUrl(serverId), { headers: authHeaders(), cache: "no-store" });
+export async function getMyCredential(serverId: string, accountId?: string): Promise<UserCredentialStatus> {
+  const res = await req(credUrl(serverId, accountId), { headers: authHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error(res.status === 401 ? "Log in to manage your key" : `credential ${res.status}`);
   return res.json();
 }
 
-export async function setMyCredential(serverId: string, key: string | Record<string, string>): Promise<void> {
-  const res = await req(credUrl(serverId), {
+export async function setMyCredential(
+  serverId: string,
+  key: string | Record<string, string>,
+  accountId?: string,
+): Promise<void> {
+  const res = await req(credUrl(serverId, accountId), {
     method: "PUT",
     headers: { "content-type": "application/json", ...authHeaders() },
     body: JSON.stringify(typeof key === "string" ? { key } : { values: key }),
@@ -64,9 +72,68 @@ export async function setMyCredential(serverId: string, key: string | Record<str
   if (!res.ok) throw new Error(`save failed (${res.status})`);
 }
 
-export async function clearMyCredential(serverId: string): Promise<void> {
-  const res = await req(credUrl(serverId), { method: "DELETE", headers: authHeaders() });
+export async function clearMyCredential(serverId: string, accountId?: string): Promise<void> {
+  const res = await req(credUrl(serverId, accountId), { method: "DELETE", headers: authHeaders() });
   if (!res.ok) throw new Error(`remove failed (${res.status})`);
+}
+
+export interface ServerAccount {
+  id: string;
+  label: string;
+  isDefault: boolean;
+  enabled: boolean;
+  /** Header and env values are masked by the API; keys stay visible. */
+  transportOverrides: Record<string, unknown>;
+}
+
+const accountsUrl = (serverId: string): string =>
+  `${apiUrl()}/api/servers/${encodeURIComponent(serverId)}/accounts`;
+
+async function accountsError(res: Response, what: string): Promise<never> {
+  const body = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+  const msg = Array.isArray(body?.message) ? body.message.join("; ") : body?.message;
+  throw new ApiStatusError(res.status, msg ?? `${what} (${res.status})`);
+}
+
+export async function listAccounts(serverId: string): Promise<ServerAccount[]> {
+  const res = await req(accountsUrl(serverId), { headers: authHeaders(), cache: "no-store" });
+  if (!res.ok) await accountsError(res, "list accounts");
+  return res.json();
+}
+
+export async function createAccount(
+  serverId: string,
+  input: { label: string; url?: string },
+): Promise<ServerAccount> {
+  const res = await req(accountsUrl(serverId), {
+    method: "POST",
+    headers: { "content-type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ label: input.label, transportOverrides: input.url ? { url: input.url } : {} }),
+  });
+  if (!res.ok) await accountsError(res, "create account");
+  return res.json();
+}
+
+export async function updateAccount(
+  serverId: string,
+  accountId: string,
+  patch: { enabled?: boolean; isDefault?: boolean },
+): Promise<ServerAccount> {
+  const res = await req(`${accountsUrl(serverId)}/${encodeURIComponent(accountId)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", ...authHeaders() },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) await accountsError(res, "update account");
+  return res.json();
+}
+
+export async function deleteAccount(serverId: string, accountId: string): Promise<void> {
+  const res = await req(`${accountsUrl(serverId)}/${encodeURIComponent(accountId)}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) await accountsError(res, "delete account");
 }
 
 export interface ToolInfo {

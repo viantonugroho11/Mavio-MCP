@@ -41,7 +41,7 @@ import { MarketplaceController } from "./marketplace.controller.js";
 import { UpstreamAuthModule } from "./upstream-auth.module.js";
 import { UpstreamAuthController } from "./upstream-auth.controller.js";
 import { UpstreamAdminController } from "./upstream-admin.controller.js";
-import { UserCredentialsController } from "./user-credentials.controller.js";
+import { AccountCredentialsController, UserCredentialsController, UserCredentialsService } from "./user-credentials.controller.js";
 import { VaultAdminController } from "./vault-admin.controller.js";
 import { EventsController } from "./events.controller.js";
 import { EventDispatcherService } from "./event-dispatcher.service.js";
@@ -115,6 +115,7 @@ class AppBootstrapService implements OnModuleInit {
     UpstreamAuthController,
     UpstreamAdminController,
     UserCredentialsController,
+    AccountCredentialsController,
     VaultAdminController,
     EventsController,
     TraceController,
@@ -127,6 +128,7 @@ class AppBootstrapService implements OnModuleInit {
     SpaceSharingController,
   ],
   providers: [
+    UserCredentialsService,
     RouterService,
     BuiltinRegistration,
     ApiKeyGuard,

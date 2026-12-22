@@ -232,5 +232,6 @@ For tools whose key belongs to each user, not the admin, set `metadata.userCrede
   from the server page, or `PUT /api/servers/:id/user-credential-spec`.
 - Each user enters the key on the server's **Connection** tab (`PUT /api/servers/:id/credential`, `DELETE` to remove,
   `GET` returns only `configured`). Keys are write-only, stored in the same encrypted vault as OAuth tokens
-  under provider id `user-key:<serverId>`, and used only for that user's calls.
+  under provider id `user-key:<accountId>` (the default account for a server is `acc_` plus the first 16 hex chars
+  of md5(serverId)), and used only for that user's calls. Each account of a multi-account server has its own key.
 - No key stored → JSON-RPC error `-32021` (`data: { serverId, label }`) instead of the call going out unauthenticated.

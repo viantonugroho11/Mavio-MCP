@@ -84,6 +84,26 @@ Full-duplex. Client sends JSON-RPC frames; server writes correlated responses. 1
 
 A tool call without credentials returns `-32021` with `data: { serverId, label }`. See [UPSTREAM_AUTH](UPSTREAM_AUTH.md#per-user-api-keys-user-brings-own-key).
 
+## Server accounts
+
+One server can have several child accounts (for example Grafana prod and staging). Each account has its own
+endpoint overrides and its own per-user credential. Tool definitions stay on the server; nothing is re-registered.
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| GET | `/api/servers/:id/accounts` | `server:read` | List accounts: `{ id, label, isDefault, enabled, transportOverrides }`. Header and env values are masked. |
+| POST | `/api/servers/:id/accounts` | `server:admin` | `{ label, transportOverrides? }`. Label is a slug (`a-z 0-9 _ -`, max 63). |
+| PATCH | `/api/servers/:id/accounts/:accountId` | `server:admin` | `{ label?, enabled?, isDefault?, transportOverrides? }`. |
+| DELETE | `/api/servers/:id/accounts/:accountId` | `server:admin` | Removes the account and its stored credential. The default account cannot be deleted. |
+| GET, PUT, DELETE | `/api/servers/:id/accounts/:accountId/credential` | session | Per-account version of the caller's credential routes above. |
+
+Override keys by transport: `url` and `headers` for http/sse, `command`, `args` and `env` for stdio. An account cannot
+change the transport type. The default account cannot be disabled or unset; set another account as default first.
+
+Agents select an account with the namespaced name `serverId@accountId.toolName`, for example
+`grafana@acc_3f9a1c0d2b7e4a10.query_prometheus`. Without the `@` part the call goes to the default account, so existing
+clients keep working.
+
 ## Imports
 
 | Method | Path | Guard | Notes |

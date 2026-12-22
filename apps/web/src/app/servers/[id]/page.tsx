@@ -8,6 +8,7 @@ import { deleteServer, describeServer, getMyCredential, listTraces, setUserCrede
 import { describeError, useAsync } from "@/lib/use-async";
 import { FAIL_STAGE_LABEL, dateTime, relativeTime, sourceLabel } from "@/lib/format";
 import { ConnectDialog } from "@/components/connect-dialog";
+import { ServerAccounts } from "@/components/server-accounts";
 import { ToolExplorer } from "@/components/tool-explorer";
 import {
   Badge,
@@ -151,6 +152,10 @@ export default function ServerDetailPage(): React.JSX.Element {
                 ]}
               />
             </Panel>
+            <ServerAccounts
+              serverId={server.id}
+              credentialLabel={server.metadata?.userCredential ? String((server.metadata.userCredential as { label?: string }).label ?? "API key") : undefined}
+            />
             {!!server.metadata?.userCredential && <MyCredential serverId={server.id} />}
             <CredentialSpecAdmin
               serverId={server.id}
