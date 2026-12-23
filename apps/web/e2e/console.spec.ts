@@ -38,6 +38,8 @@ test.beforeAll(async ({ request }) => {
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
       if (req.url === "/v1/openapi.json") return res.end(JSON.stringify(spec));
+      // The server's health prober sends HEAD to the base URL at any moment.
+      if (req.method !== "POST" || req.url !== "/v1/pets") return res.writeHead(404).end();
       lastRequest = { headers: req.headers, body };
       return res.end(JSON.stringify({ added: JSON.parse(body) }));
     });
@@ -97,6 +99,7 @@ test("sign in, import, approve, connect an account and run a tool", async ({ pag
   await dialog.getByRole("button", { name: "Connect" }).click();
   await expect(dialog).toBeHidden();
 
+  await fetch(specUrl.replace("/openapi.json", ""), { method: "HEAD" }); // same as a health probe
   await page.goto("/playground?server=pets&tool=addPet");
   // The starting arguments come from the referenced body schema.
   await expect(page.getByLabel("Arguments")).toHaveValue(/"name": ""/);
