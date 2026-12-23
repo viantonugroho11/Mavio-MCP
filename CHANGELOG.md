@@ -4,6 +4,8 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.13.2] — 2026-12-23
+
 ### Upgrade notes
 - **Old data is now deleted.** Audit rows older than 90 days and traces older than 7 days are removed,
   starting about a minute after the first boot. To keep them, set `audit.retentionDays: 0` and
