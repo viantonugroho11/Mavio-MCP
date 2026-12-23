@@ -6,7 +6,7 @@ import type { RbacRepository, SpaceRepository } from "@mavio/registry";
 import { SPACE_TOKEN_PREFIX } from "@mavio/registry";
 import type { SessionStore } from "./session.store.js";
 import { mtlsPrincipal, trustedHeaderPrincipal } from "./federated-auth.js";
-import { authMode, singleUserPrincipal } from "./auth-mode.js";
+import { authMode, devOpen, singleUserPrincipal } from "./auth-mode.js";
 
 export interface ResolveOptions {
   strict?: boolean;
@@ -43,7 +43,7 @@ export async function resolvePrincipalFromRequest(
     }
   }
 
-  // 2. Bearer token (API keys, admin, dev fallback).
+  // 2. Bearer token (admin key, Space tokens, API keys).
   const header = req.header("authorization") ?? "";
   const match = header.match(/^Bearer\s+(.+)$/i);
   const token = match?.[1];
@@ -52,7 +52,7 @@ export async function resolvePrincipalFromRequest(
   if (token && adminKey && token === adminKey) {
     return { id: "admin", type: "service", workspaceId: "default", scopes: ["*"] };
   }
-  // ADR-030: a Space token never falls through to the dev-mode root below.
+  // ADR-030: a Space token is only ever resolved as a Space token.
   if (token?.startsWith(SPACE_TOKEN_PREFIX)) {
     const resolved = opts.space ? await opts.space.resolveToken(token) : null;
     if (resolved) {
@@ -76,7 +76,8 @@ export async function resolvePrincipalFromRequest(
   // Single-user mode: no credential at all means the owner. A credential that
   // was sent but did not match is still an error below.
   if (!token && authMode() === "single") return singleUserPrincipal();
-  if (!adminKey) {
+  // Explicit development opt-in; a wrong credential is still rejected.
+  if (!token && devOpen()) {
     return { id: "dev", type: "service", workspaceId: "default", scopes: ["*"] };
   }
   if (opts.strict) throw new UnauthorizedError("invalid api key");

@@ -25,11 +25,28 @@ export function singleUserPrincipal(env: NodeJS.ProcessEnv = process.env): Princ
 }
 
 /**
- * In single mode anyone who can reach the port is the owner, so default to
+ * Development only: `MAVIO_DEV_OPEN=1` lets requests without a credential act
+ * as root. It never applies once an admin key is configured.
+ */
+export function devOpen(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.MAVIO_DEV_OPEN === "1" && !env.MAVIO_ADMIN_API_KEY && authMode(env) === "multi";
+}
+
+/**
+ * True when a request with no credential still gets full access. Browsers can
+ * be made to send such requests from any site, so CSRF, CORS and WebSocket
+ * origin checks must apply to them.
+ */
+export function ambientAccess(env: NodeJS.ProcessEnv = process.env): boolean {
+  return authMode(env) === "single" || devOpen(env);
+}
+
+/**
+ * With ambient access anyone who can reach the port has it, so default to
  * loopback. `MAVIO_HTTP_HOST` overrides it for setups that need it (e.g. a
  * container behind a proxy that does its own auth).
  */
 export function listenHost(env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (env.MAVIO_HTTP_HOST) return env.MAVIO_HTTP_HOST;
-  return authMode(env) === "single" ? "127.0.0.1" : undefined;
+  return ambientAccess(env) ? "127.0.0.1" : undefined;
 }

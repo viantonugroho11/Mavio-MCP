@@ -19,6 +19,7 @@ export $(grep -v "^#" .env | xargs)
 pnpm --filter @mavio/registry migrate               # apply schema
 cp mavio.config.example.yaml mavio.config.yaml
 
+export MAVIO_ADMIN_API_KEY=mk_$(openssl rand -hex 24)   # sign-in key for /api and /mcp
 pnpm --filter @mavio/server start                   # http://localhost:4000
 ```
 
@@ -93,7 +94,7 @@ helm dependency update deploy/helm/mavio-mcp
 helm upgrade --install mavio deploy/helm/mavio-mcp \
   --namespace mavio --create-namespace \
   --set image.tag=1.0.0 \
-  --set env.MAVIO_ADMIN_API_KEY=<yours> \
+  --set secretEnv.MAVIO_ADMIN_API_KEY=<yours> \
   --set postgres.url=postgres://... \
   --set redis.url=redis://... \
   --set serviceMonitor.enabled=true      # if you run Prometheus Operator
@@ -129,7 +130,7 @@ kubectl apply -f deploy/k8s/ingress.yaml           # optional
 
 ## Post-install
 
-- **Set the admin API key.** `MAVIO_ADMIN_API_KEY` protects `/api/*`. If unset, the server runs in **dev-open mode** — do NOT expose to the internet.
+- **Set the admin API key.** `MAVIO_ADMIN_API_KEY` has full access to `/api/*` and `/mcp`. Requests without a valid credential get `401`. For local development only, `MAVIO_DEV_OPEN=1` turns that off — never use it on a reachable server.
 - **Configure OIDC** (optional): `PUT /api/auth/providers/:id` with issuer + client id/secret. Then hit `GET /auth/:providerId/login`.
 - **Enable metrics.** Prometheus scrape defaults are enabled by chart annotations; ServiceMonitor is opt-in.
 

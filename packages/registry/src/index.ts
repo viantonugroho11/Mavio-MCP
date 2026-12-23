@@ -83,6 +83,7 @@ export {
   type TraceFilter,
   type FailStage,
   type HopRecord,
+  REDACTED,
 } from "./trace-repo.js";
 
 export interface RegisterInput extends Omit<ServerDescriptor, "version"> {

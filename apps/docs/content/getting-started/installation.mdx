@@ -44,6 +44,7 @@ cp .env.example .env && export $(grep -v "^#" .env | xargs)
 
 pnpm --filter @mavio/registry migrate               # apply schema
 cp mavio.config.example.yaml mavio.config.yaml
+export MAVIO_ADMIN_API_KEY=mk_$(openssl rand -hex 24)   # sign-in key for /api and /mcp
 pnpm --filter @mavio/server start                   # http://localhost:4000
 ```
 
@@ -92,7 +93,7 @@ helm dependency update deploy/helm/mavio-mcp
 helm upgrade --install mavio deploy/helm/mavio-mcp \
   --namespace mavio --create-namespace \
   --set image.tag=1.11.0 \
-  --set env.MAVIO_ADMIN_API_KEY=<yours> \
+  --set secretEnv.MAVIO_ADMIN_API_KEY=<yours> \
   --set postgres.url=postgres://... \
   --set redis.url=redis://... \
   --set serviceMonitor.enabled=true
@@ -115,8 +116,9 @@ kubectl apply -f deploy/k8s/ingress.yaml           # optional
 ## Post-install
 
 <Callout type="error">
-  **Set `MAVIO_ADMIN_API_KEY`.** It protects `/api/*`. If unset, the server runs in
-  **dev-open mode** — do NOT expose that to the internet.
+  **Set `MAVIO_ADMIN_API_KEY`.** It has full access to `/api/*` and `/mcp`. Requests
+  without a valid credential get `401`. `MAVIO_DEV_OPEN=1` turns that off for local development —
+  never use it on a reachable server.
 </Callout>
 
 - **Configure OIDC** (optional): `PUT /api/auth/providers/:id` with issuer + client id/secret, then

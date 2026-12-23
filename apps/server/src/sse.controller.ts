@@ -1,8 +1,9 @@
-import { Controller, Get, Inject, Req, Res } from "@nestjs/common";
+import { Controller, Get, Inject, Req, Res, UseGuards } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { NotificationBus } from "@mavio/cache";
 import { NOTIFICATION_BUS } from "./cache.module.js";
 import { SseSessionRegistry } from "./sse.registry.js";
+import { McpAuthGuard } from "./mcp-auth.guard.js";
 
 /**
  * Downstream SSE for MCP clients (ADR-022 M3).
@@ -25,6 +26,7 @@ export class SseController {
   ) {}
 
   @Get("mcp/sse")
+  @UseGuards(McpAuthGuard)
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
     res.setHeader("content-type", "text/event-stream");
     res.setHeader("cache-control", "no-cache, no-transform");

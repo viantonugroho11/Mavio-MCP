@@ -4,6 +4,27 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Security
+- **Anonymous tool calls on `/mcp` are rejected.** A missing or invalid credential on `POST /mcp`
+  or `/mcp/ws` was treated as "no principal", and the router allowed those calls, even with
+  `MAVIO_ADMIN_API_KEY` set. All MCP endpoints now answer `401`, and the router denies calls
+  without a principal.
+- **`/admin/sessions` requires `workspace:admin`.** It had no authentication and exposed session ids.
+- **No implicit root.** Without `MAVIO_ADMIN_API_KEY`, `multi` mode treated every request as root.
+- WebSocket upgrades that need no credential (single-user or dev-open mode) check `Origin`.
+- Marketplace downloads reject unsigned plugins when a public key is configured.
+- Traces redact the client response, more secret key names (`access_token`, `client_secret`, `apiKey`…)
+  and secrets inside JSON text. Traces stored before this release are not rewritten.
+- Trace detail and replay check permission on the trace's own server and tool.
+- Patched `cross-spawn`, `dompurify`, `es-toolkit`, `katex`, `minimatch`, `parse5`, `protobufjs` and `vite`.
+
+### Changed
+- **Breaking:** MCP clients must send `Authorization: Bearer <key>` to `/mcp`, `/mcp/sse` and `/mcp/ws`,
+  except in single-user mode.
+- **Breaking:** running without an admin key for local development now needs `MAVIO_DEV_OPEN=1`,
+  which also binds the server to `127.0.0.1` unless `MAVIO_HTTP_HOST` is set.
+- Replaying a trace whose arguments contain redacted secrets returns `400`.
+
 ## [1.13.0] — 2026-12-22
 
 ### Added — Multiple accounts per MCP server

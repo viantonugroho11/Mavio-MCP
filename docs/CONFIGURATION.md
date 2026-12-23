@@ -42,7 +42,8 @@ logging:
 |---|---|---|
 | `MAVIO_HTTP_PORT` | `4000` | HTTP listen port (router + admin API). |
 | `MAVIO_CONFIG_PATH` | `./mavio.config.yaml` | Path to config YAML. |
-| `MAVIO_ADMIN_API_KEY` | *unset* | Bearer token that unlocks `/api/*`. Unset = dev-open mode. **Set in production.** |
+| `MAVIO_ADMIN_API_KEY` | *unset* | Bearer token with full access to `/api/*` and `/mcp`. Unset = no admin key; other sign-in methods still work. **Set in production.** |
+| `MAVIO_DEV_OPEN` | *unset* | Local development only. `1` gives requests without a credential full access and binds to `127.0.0.1`. Ignored when `MAVIO_ADMIN_API_KEY` is set. |
 | `MAVIO_REGION` | *unset* | Region name; scopes Redis cache keys and filters router server list. |
 
 ### Registry — external discovery

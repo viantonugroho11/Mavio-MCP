@@ -1,9 +1,15 @@
-import { Controller, Delete, Get, Param, Res } from "@nestjs/common";
+import { Controller, Delete, Get, Param, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
+import { Actions } from "@mavio/rbac";
+import { ApiKeyGuard } from "./auth.guard.js";
+import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { McpSessionStore, type McpSessionRecord } from "./mcp-session.store.js";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
 
+/** Session ids grant access to a session's stream, so listing them is admin-only. */
 @Controller("admin/sessions")
+@UseGuards(ApiKeyGuard, RbacGuard)
+@RequirePermission(Actions.WorkspaceAdmin)
 export class McpSessionsController {
   constructor(
     private readonly store: McpSessionStore,

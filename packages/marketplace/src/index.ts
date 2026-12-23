@@ -94,7 +94,7 @@ export class MarketplaceClient {
     for await (const chunk of res.body) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks);
     verifyChecksum(entry, body);
-    if (entry.signature) verifySignature(entry, this.opts.publicKeyPem);
+    if (entry.signature || this.opts.publicKeyPem) verifySignature(entry, this.opts.publicKeyPem);
     return body;
   }
 }
@@ -113,7 +113,9 @@ export function verifySignature(entry: MarketplaceEntry, publicKeyPem: string | 
   if (!publicKeyPem) {
     throw new MavioError("signature present but no public key configured", "MARKETPLACE_INTEGRITY");
   }
-  if (!entry.signature) return;
+  if (!entry.signature) {
+    throw new MavioError(`${entry.name} is not signed but a public key is configured`, "MARKETPLACE_INTEGRITY");
+  }
   const key = createPublicKey({ key: publicKeyPem, format: "pem" });
   const ok = cryptoVerify(
     null,

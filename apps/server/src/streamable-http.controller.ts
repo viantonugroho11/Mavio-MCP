@@ -1,8 +1,10 @@
-import { Controller, Delete, Get, Headers, Req, Res } from "@nestjs/common";
+import { Controller, Delete, Get, Headers, Req, Res, UseGuards } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
+import { McpAuthGuard } from "./mcp-auth.guard.js";
 
 @Controller("mcp")
+@UseGuards(McpAuthGuard)
 export class StreamableHttpController {
   constructor(private readonly registry: StreamableHttpSessionRegistry) {}
 

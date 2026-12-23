@@ -32,8 +32,8 @@ principal per call (Slack, generic OAuth2 PKCE, RFC 8693 token-exchange).
 ## Is it safe to expose without an admin key?
 
 <Callout type="error">
-  No. If `MAVIO_ADMIN_API_KEY` is unset the server runs in dev-open mode. Set it before exposing the
-  server to any untrusted network.
+  Requests without a valid credential are rejected even when `MAVIO_ADMIN_API_KEY` is unset, unless
+  you set `MAVIO_DEV_OPEN=1`. Never set that on a server others can reach.
 </Callout>
 
 ## What database and cache does it need?
