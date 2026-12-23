@@ -1,14 +1,14 @@
 import "reflect-metadata";
 import { bootstrapTracing, shutdownTracing } from "@mavio/observability";
 import { NestFactory } from "@nestjs/core";
-import type { RbacRepository } from "@mavio/registry";
+import type { RbacRepository, SpaceRepository } from "@mavio/registry";
 import type { Server as HttpServer } from "node:http";
 import { AppModule } from "./app.module.js";
 import { RouterService } from "./router.service.js";
-import { RBAC_REPO } from "./rbac.module.js";
+import { RBAC_REPO, SPACE_REPO } from "./rbac.module.js";
 import { attachWsGateway } from "./ws.gateway.js";
 import { corsOrigin, csrfProtection } from "./csrf.middleware.js";
-import { authMode, listenHost } from "./auth-mode.js";
+import { authMode, devOpen, listenHost } from "./auth-mode.js";
 
 async function bootstrap(): Promise<void> {
   bootstrapTracing({ serviceName: "mavio-mcp-server", serviceVersion: "0.1.0" });
@@ -24,12 +24,20 @@ async function bootstrap(): Promise<void> {
   const httpServer = app.getHttpServer() as HttpServer;
   const router = app.get(RouterService);
   const rbac = app.get<RbacRepository>(RBAC_REPO);
-  attachWsGateway(httpServer, router, rbac);
+  attachWsGateway(httpServer, router, rbac, app.get<SpaceRepository>(SPACE_REPO));
   console.log(`mavio server listening on http://${host ?? "localhost"}:${port} (auth mode: ${authMode()})`);
   console.log(`  MCP endpoint: POST http://localhost:${port}/mcp`);
   console.log(`  MCP WS:       ws://localhost:${port}/mcp/ws`);
   console.log(`  Admin API:    http://localhost:${port}/api/servers`);
   console.log(`  Metrics:      GET http://localhost:${port}/metrics`);
+  if (devOpen()) {
+    console.warn("WARNING: MAVIO_DEV_OPEN=1 - requests without a credential have full access. Never use this in production.");
+  } else if (authMode() === "multi" && !process.env.MAVIO_ADMIN_API_KEY) {
+    console.warn(
+      "MAVIO_ADMIN_API_KEY is not set: only sessions, stored API keys and federated identity can sign in. " +
+        "Set it to bootstrap access, or MAVIO_DEV_OPEN=1 for local development.",
+    );
+  }
   for (const sig of ["SIGTERM", "SIGINT"] as const) {
     process.on(sig, () => {
       void shutdownTracing().finally(() => process.exit(0));

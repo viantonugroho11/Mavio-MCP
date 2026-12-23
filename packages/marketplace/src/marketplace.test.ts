@@ -86,6 +86,17 @@ describe("MarketplaceClient", () => {
     expect(bytes.equals(tarball)).toBe(true);
   });
 
+  it("download rejects an unsigned entry when a public key is configured", async () => {
+    const { publicKey } = generateKeyPairSync("ed25519");
+    const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }) as string;
+    agent
+      .get("http://cdn.mavio")
+      .intercept({ path: "/example-1.2.3.tgz", method: "GET" })
+      .reply(200, tarball);
+    const c = new MarketplaceClient({ indexUrl: "http://mkt/index.json", publicKeyPem });
+    await expect(c.download(entry)).rejects.toThrow(/not signed/);
+  });
+
   it("download rejects on sha mismatch", async () => {
     const bad: MarketplaceEntry = { ...entry, sha256: "deadbeef".padEnd(64, "0") };
     agent

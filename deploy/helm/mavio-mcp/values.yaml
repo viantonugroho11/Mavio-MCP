@@ -28,6 +28,7 @@ env:
   MAVIO_HTTP_PORT: "4000"
   # OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
 
+# Without MAVIO_ADMIN_API_KEY there is no admin key to bootstrap access with.
 secretEnv: {}
   # MAVIO_DB_URL: "postgres://user:pass@host:5432/mavio"
   # MAVIO_REDIS_URL: "redis://redis:6379"

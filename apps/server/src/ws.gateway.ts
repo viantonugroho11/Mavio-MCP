@@ -1,11 +1,13 @@
 import type { Server as HttpServer, IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { WebSocketServer, WebSocket } from "ws";
-import type { MCPFrame } from "@mavio/core";
-import type { RbacRepository } from "@mavio/registry";
+import type { MCPFrame, Principal } from "@mavio/core";
+import type { RbacRepository, SpaceRepository } from "@mavio/registry";
 import type { Request } from "express";
 import { RouterService } from "./router.service.js";
 import { resolvePrincipalFromRequest } from "./principal-resolver.js";
+import { ambientAccess } from "./auth-mode.js";
+import { isTrustedOrigin, trustedOrigins } from "./csrf.middleware.js";
 
 const WS_PATH = "/mcp/ws";
 
@@ -19,20 +21,29 @@ export function attachWsGateway(
   httpServer: HttpServer,
   router: RouterService,
   rbac: RbacRepository,
+  space?: SpaceRepository,
 ): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
 
   httpServer.on("upgrade", (req: IncomingMessage, socket: Socket, head: Buffer) => {
     if (!req.url || !req.url.startsWith(WS_PATH)) return;
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit("connection", ws, req);
+    const onError = (): void => {
+      socket.destroy();
+    };
+    socket.on("error", onError);
+    void authenticate(req, rbac, space).then((result) => {
+      socket.off("error", onError);
+      if (typeof result === "string") {
+        socket.end(`HTTP/1.1 ${result}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit("connection", ws, req, result);
+      });
     });
   });
 
-  wss.on("connection", async (ws: WebSocket, req: IncomingMessage) => {
-    const shim = reqShim(req);
-    const principal = await resolvePrincipalFromRequest(shim, rbac).catch(() => undefined);
-
+  wss.on("connection", (ws: WebSocket, _req: IncomingMessage, principal: Principal) => {
     const ping = setInterval(() => {
       if (ws.readyState === ws.OPEN) ws.ping();
     }, 15000);
@@ -65,6 +76,28 @@ export function attachWsGateway(
   });
 
   return wss;
+}
+
+/** The caller's principal, or the HTTP status line to refuse the upgrade with. */
+async function authenticate(
+  req: IncomingMessage,
+  rbac: RbacRepository,
+  space?: SpaceRepository,
+): Promise<Principal | string> {
+  // Browsers may open a WebSocket to any host, so check Origin when a request
+  // with no credential would be let in.
+  const origin = req.headers.origin;
+  if (origin && ambientAccess() && !req.headers.authorization) {
+    const configured = (process.env.MAVIO_TRUSTED_ORIGINS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!isTrustedOrigin(origin, trustedOrigins(configured))) return "403 Forbidden";
+  }
+  const principal = await resolvePrincipalFromRequest(reqShim(req), rbac, { strict: true, space }).catch(
+    () => undefined,
+  );
+  return principal ?? "401 Unauthorized";
 }
 
 function reqShim(req: IncomingMessage): Request {

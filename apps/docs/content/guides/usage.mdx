@@ -35,9 +35,11 @@ curl -s http://localhost:4000/api/servers -H "authorization: Bearer $KEY" | jq
 
 # 4. List tools, then call one
 curl -s -X POST http://localhost:4000/mcp -H 'content-type: application/json' \
+  -H "authorization: Bearer $KEY" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '.result.tools[0:3]'
 
 curl -s -X POST http://localhost:4000/mcp -H 'content-type: application/json' \
+  -H "authorization: Bearer $KEY" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call",
        "params":{"name":"petstore.getPetById","arguments":{"petId":1}}}' | jq
 ```
@@ -71,14 +73,15 @@ mavio import mcp --id search --http https://example.internal/mcp \
 
 ```bash
 # Terminal 1: subscribe. You'll see: event: endpoint / data: /mcp?sid=<uuid>
-curl -N -H 'accept: text/event-stream' http://localhost:4000/mcp/sse
+curl -N -H "authorization: Bearer $KEY" -H 'accept: text/event-stream' http://localhost:4000/mcp/sse
 
 # Terminal 2: POST correlated frames back
 curl -X POST "http://localhost:4000/mcp?sid=<uuid>" -H 'content-type: application/json' \
+  -H "authorization: Bearer $KEY" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # Or one duplex WebSocket
-websocat ws://localhost:4000/mcp/ws
+websocat -H "authorization: Bearer $KEY" ws://localhost:4000/mcp/ws
 ```
 
 ## 5 — RBAC: create a scoped service principal

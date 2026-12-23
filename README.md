@@ -120,10 +120,15 @@ Point any MCP client at one URL:
 ```json
 {
   "mcpServers": {
-    "mavio": { "url": "http://localhost:4000/mcp" }
+    "mavio": {
+      "url": "http://localhost:4000/mcp",
+      "headers": { "Authorization": "Bearer <api-key>" }
+    }
   }
 }
 ```
+
+Use the admin key that `mavio up` prints, or a scoped key per client (see [docs/USAGE.md](docs/USAGE.md)). Single-user mode needs no key.
 
 | Transport | Endpoint | Use when |
 |---|---|---|
@@ -131,10 +136,11 @@ Point any MCP client at one URL:
 | SSE | `GET /mcp/sse` | Older HTTP+SSE clients |
 | WebSocket | `WS /mcp/ws` | Full-duplex clients |
 
-Call a tool by its namespaced name:
+Call a tool by its namespaced name (`$KEY` is your API key):
 
 ```bash
 curl -s -X POST http://localhost:4000/mcp \
+  -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call",
        "params":{"name":"petstore.getPetById","arguments":{"petId":1}}}' | jq

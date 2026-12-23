@@ -52,23 +52,43 @@ function capBody(obj: unknown): unknown {
   return { _truncated: true, _preview: s.slice(0, MAX_BODY_BYTES) };
 }
 
-const REDACT_KEYS = new Set([
-  "authorization",
-  "x-api-key",
-  "api-key",
-  "token",
-  "password",
-  "secret",
-  "cookie",
-  "set-cookie",
-]);
+export const REDACTED = "[REDACTED]";
+const MAX_DEPTH = 32;
+
+/** Compared after lowercasing and dropping `-`, `_`, `.` and spaces. */
+const SECRET_KEY =
+  /(authorization|cookie|password|passwd|passphrase|secret|apikey|accesskey|secretkey|privatekey|signingkey|credentials?|token)$/;
+/** Pagination cursors look like tokens but are not secret. */
+const CURSOR_KEY = /(page|next|continuation|sync|cancellation|progress)token$/;
+
+function isSecretKey(key: string): boolean {
+  const k = key.toLowerCase().replace(/[-_.\s]/g, "");
+  return SECRET_KEY.test(k) && !CURSOR_KEY.test(k);
+}
+
+/** Tool results often carry JSON as text, so look inside strings as well. */
+function redactString(s: string, depth: number): string {
+  const t = s.trimStart();
+  if (t.startsWith("{") || t.startsWith("[")) {
+    try {
+      return JSON.stringify(redact(JSON.parse(s), depth + 1));
+    } catch {
+      // not JSON; fall through
+    }
+  }
+  return s
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, `$1 ${REDACTED}`)
+    .replace(/\b(?:mk|mst|msr|mss|msc)_[A-Za-z0-9_-]{8,}/g, REDACTED);
+}
 
 function redact(obj: unknown, depth = 0): unknown {
-  if (depth > 8 || obj === null || typeof obj !== "object") return obj;
+  if (typeof obj === "string") return redactString(obj, depth);
+  if (obj === null || typeof obj !== "object") return obj;
+  if (depth > MAX_DEPTH) return REDACTED;
   if (Array.isArray(obj)) return obj.map((v) => redact(v, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-    out[k] = REDACT_KEYS.has(k.toLowerCase()) ? "[REDACTED]" : redact(v, depth + 1);
+    out[k] = isSecretKey(k) ? REDACTED : redact(v, depth + 1);
   }
   return out;
 }
@@ -87,7 +107,7 @@ export class TraceRepository {
         client_request: JSON.stringify(capBody(redact(input.clientRequest))),
         backend_request: JSON.stringify(capBody(redact(input.backendRequest))),
         backend_response: JSON.stringify(capBody(redact(input.backendResponse))),
-        client_response: JSON.stringify(capBody(input.clientResponse)),
+        client_response: JSON.stringify(capBody(redact(input.clientResponse))),
         hops: JSON.stringify(input.hops),
         fail_stage: input.failStage,
         schema_diff: input.schemaDiff ? JSON.stringify(input.schemaDiff) : null,

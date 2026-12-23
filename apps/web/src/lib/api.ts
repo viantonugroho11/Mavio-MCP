@@ -299,20 +299,6 @@ export async function rejectImport(id: string, reason: string): Promise<void> {
   if (!res.ok) throw new Error(`reject ${res.status}`);
 }
 
-export async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-  const res = await req(`${apiUrl()}/mcp`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: Date.now(),
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
-  });
-  return res.json();
-}
-
 export interface Snapshot {
   id: string;
   version: string;

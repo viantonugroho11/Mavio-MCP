@@ -50,7 +50,7 @@ Assumptions:
 
 ## Hardening checklist for production
 
-- [ ] `MAVIO_ADMIN_API_KEY` set — never run open in prod.
+- [ ] `MAVIO_ADMIN_API_KEY` set and `MAVIO_DEV_OPEN` unset — never run open in prod.
 - [ ] Reverse proxy validates TLS + SSO; `MAVIO_TRUSTED_PROXY_ENABLED=1` only enabled behind that proxy.
 - [ ] `MAVIO_RBAC_ENGINE` explicitly set (even to `builtin`) — no silent fallback.
 - [ ] Postgres connection uses TLS; Redis over TLS if leaving the cluster.

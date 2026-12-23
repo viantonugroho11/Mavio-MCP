@@ -275,7 +275,8 @@ export class RouterService implements OnModuleInit {
     descriptor: ServerDescriptor,
     toolName: string,
   ): Promise<{ allowed: boolean; reason?: string }> {
-    if (!principal || principal.scopes.includes("*")) return { allowed: true };
+    if (!principal) return { allowed: false, reason: "no principal" };
+    if (principal.scopes.includes("*")) return { allowed: true };
     // ADR-030: a Space app is bounded by its grant before the user's RBAC is asked.
     const space = spaceContextOf(principal.attributes);
     if (space) {

@@ -28,13 +28,6 @@ const routerStub = {
   handle: vi.fn(async (frame: any) => ({ jsonrpc: "2.0", id: frame.id, result: { ok: true } })),
 } as any;
 
-const rbacStub = {} as any;
-
-// Stub principal resolver via module mock.
-vi.mock("./principal-resolver.js", () => ({
-  resolvePrincipalFromRequest: vi.fn(async () => ({ subject: "test", scopes: [], tenant: "t" })),
-}));
-
 describe("RouterController Streamable HTTP", () => {
   let streamableReg: StreamableHttpSessionRegistry;
   let sseReg: SseSessionRegistry;
@@ -43,7 +36,7 @@ describe("RouterController Streamable HTTP", () => {
   beforeEach(() => {
     streamableReg = new StreamableHttpSessionRegistry();
     sseReg = new SseSessionRegistry();
-    controller = new RouterController(routerStub, rbacStub, sseReg, streamableReg, new McpSessionStore(), {} as any);
+    controller = new RouterController(routerStub, sseReg, streamableReg, new McpSessionStore());
     routerStub.handle.mockClear();
   });
 
