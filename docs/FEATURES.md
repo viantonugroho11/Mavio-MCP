@@ -159,6 +159,8 @@ Remote engines fail closed with a 2s default `AbortController` timeout.
   - `mavio_rate_limit_denied_total{server,scope}`
   - `mavio_upstream_errors_total{server,kind}`
   - `mavio_importer_runs_total{kind,outcome}`
+  - `mavio_trace_write_failures_total`
+  - `mavio_retention_runs_total{outcome}`, `mavio_retention_deleted_total{table}`
 - **OpenTelemetry**: NodeSDK + BatchSpanProcessor + OTLP HTTP exporter, gated on `OTEL_EXPORTER_OTLP_ENDPOINT` (or console via `MAVIO_OTEL_DEBUG=1`). `RouterService.callTool` and OpenAPI/GraphQL dispatchers create spans; W3C traceparent injected into upstream HTTP.
 - **Circuit breaker gauge** updated per call.
 

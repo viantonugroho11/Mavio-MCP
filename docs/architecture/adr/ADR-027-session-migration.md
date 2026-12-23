@@ -72,6 +72,10 @@ Shipped in commit 25deddf (2026-10-31):
 - Streams and the pending-notification buffer stay node-local. A replica with
   no local stream publishes instead of buffering.
 
+- **Item 3 — done.** `apps/server/src/cluster.e2e.test.ts` runs two server
+  processes, kills one mid-call and retries on the other with the same session.
+  The interrupted call itself fails; the client has to retry it.
+
 Still open:
 
 - Lease-based reaping (today every replica's reaper scans; Redis TTL does most
@@ -79,7 +83,7 @@ Still open:
 - `ownerNode` pinning and forwarding for stateful upstreams (depends on ADR-026).
 - Local read cache with short TTL in front of `has()`.
 - Moving `McpSessionRecord` (ADR-025 counters) into the shared store.
-- Item 3 (chaos test) and item 4 (Helm values, DEPLOYMENT.md).
+- Item 4 (Helm values, DEPLOYMENT.md).
 - Pub/sub delivery is best-effort: a notification published while no replica
   holds the stream is lost, not buffered. Replay via ADR-024 needs a shared
   `EventStore` (Redis) to cover that case.

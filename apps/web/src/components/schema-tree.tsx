@@ -9,10 +9,13 @@ interface SchemaNode {
   format?: string;
   default?: unknown;
   $ref?: string;
+  $defs?: Record<string, SchemaNode>;
 }
 
+const refName = (node: SchemaNode): string | undefined => node.$ref?.replace(/^#\/\$defs\//, "");
+
 function typeLabel(node: SchemaNode): string {
-  if (node.$ref) return `ref ${node.$ref}`;
+  if (node.$ref) return refName(node)!;
   if (Array.isArray(node.type)) return node.type.join(" | ");
   if (node.type) return node.type;
   if (node.properties) return "object";
@@ -25,11 +28,20 @@ function typeLabel(node: SchemaNode): string {
 export function SchemaTree({
   schema,
   depth = 0,
+  defs = (schema as SchemaNode).$defs ?? {},
+  open = [],
 }: {
   schema: SchemaNode | Record<string, unknown>;
   depth?: number;
+  /** Shared schemas that `$ref` points to. */
+  defs?: Record<string, SchemaNode>;
+  /** References already expanded above this node, so a recursive schema stops. */
+  open?: readonly string[];
 }): React.JSX.Element {
-  const node = schema as SchemaNode;
+  const raw = schema as SchemaNode;
+  const ref = refName(raw);
+  const node = (ref && defs[ref]) || raw;
+  const path = ref ? [...open, ref] : open;
   const required = new Set(node.required ?? []);
   const entries = Object.entries(node.properties ?? {});
 
@@ -40,7 +52,9 @@ export function SchemaTree({
   return (
     <ul className={`font-mono text-xs ${depth > 0 ? "ml-3 border-l border-rule pl-3" : ""}`}>
       {entries.map(([name, sub]) => {
-        const nested = sub.properties || sub.items;
+        const inner = sub.items ?? sub;
+        const innerRef = refName(inner);
+        const nested = innerRef ? innerRef in defs && !path.includes(innerRef) : sub.properties || sub.items;
         return (
           <li key={name} className="py-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -54,7 +68,7 @@ export function SchemaTree({
               {sub.default !== undefined && <span className="text-subtle">default {JSON.stringify(sub.default)}</span>}
             </div>
             {sub.description && <p className="mt-0.5 font-sans text-xs text-muted">{sub.description}</p>}
-            {nested && <SchemaTree schema={sub.items ?? sub} depth={depth + 1} />}
+            {nested && <SchemaTree schema={inner} depth={depth + 1} defs={defs} open={path} />}
           </li>
         );
       })}
@@ -62,7 +76,9 @@ export function SchemaTree({
         <li className="py-1">
           <span className="text-muted">items: </span>
           <span className="text-accent">{typeLabel(node.items)}</span>
-          <SchemaTree schema={node.items} depth={depth + 1} />
+          {!path.includes(refName(node.items) ?? "") && (
+            <SchemaTree schema={node.items} depth={depth + 1} defs={defs} open={path} />
+          )}
         </li>
       )}
     </ul>

@@ -228,6 +228,9 @@ const BuiltinConfig = z.object({
     .prefault({}),
 });
 
+/** Days to keep rows; 0 keeps them forever. */
+const RetentionDays = (days: number) => z.number().int().min(0).default(days);
+
 export const MavioConfigSchema = z.object({
   version: z.literal(1),
   mavio: z.object({
@@ -269,6 +272,10 @@ export const MavioConfigSchema = z.object({
     })
     .prefault({ endpoint: "/mcp" }),
   builtin: BuiltinConfig.prefault({}),
+  /** ADR-016: the compliance record. */
+  audit: z.object({ retentionDays: RetentionDays(90) }).prefault({}),
+  /** ADR-020: debugging data. */
+  trace: z.object({ retentionDays: RetentionDays(7) }).prefault({}),
 });
 
 export type MavioConfig = z.infer<typeof MavioConfigSchema>;

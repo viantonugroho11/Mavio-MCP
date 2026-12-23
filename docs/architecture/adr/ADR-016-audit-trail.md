@@ -89,4 +89,4 @@ Postgres audit is fast, transactional-adjacent (we can write the event in the sa
 - [ ] `AuditSink` interface + File / OTLP / S3 reference adapters.
 - [ ] `GET /api/audit/events(?filters)` + CLI + web `/audit` page.
 - [ ] Config schema updates in `@mavio/config`.
-- [ ] Retention job in worker fleet (Phase 3) — for MVP a cron in the server suffices.
+- [x] Retention job: hourly in the server, `audit.retentionDays` (default 90).

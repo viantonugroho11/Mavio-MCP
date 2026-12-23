@@ -113,4 +113,4 @@ Cheapest test: add a temporary, single-server capture that dumps `backend_reques
 - [ ] `POST /api/traces/:id/replay` through the normal router path (RBAC + rate limit + audited).
 - [ ] API `GET /api/traces(?filters)` + `/:id`; CLI `mavio trace tail|replay`; web per-tool "Traces" tab.
 - [ ] Config schema in `@mavio/config`; security review of `backend_request` redaction before GA.
-- [ ] Retention/auto-drop job (worker fleet, or server cron for MVP).
+- [x] Retention job: hourly in the server, `trace.retentionDays` (default 7).

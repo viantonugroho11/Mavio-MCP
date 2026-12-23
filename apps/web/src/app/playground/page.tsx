@@ -48,7 +48,7 @@ function Playground(): React.JSX.Element {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const tools = caps.data ?? [];
+  const tools = useMemo(() => caps.data ?? [], [caps.data]);
   const tool = useMemo(() => tools.find((t) => t.name === toolName), [tools, toolName]);
 
   const select = (next: { server?: string; tool?: string }): void => {

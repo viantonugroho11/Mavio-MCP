@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { Request, Response } from "express";
+import type { Request } from "express";
 import { StreamableHttpController } from "./streamable-http.controller.js";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
 

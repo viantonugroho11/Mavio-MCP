@@ -123,7 +123,7 @@ curl -s "http://localhost:4000/api/playground/runs/export?server=petstore&format
 # 1. Create principal
 PRIN=$(curl -s -X POST http://localhost:4000/api/rbac/principals \
   -H "content-type: application/json" -H "authorization: Bearer $KEY" \
-  -d '{"type":"service","name":"ci-runner","workspaceId":"default"}' | jq -r .id)
+  -d '{"id":"ci-runner","type":"service","displayName":"ci-runner","workspaceId":"default"}' | jq -r .id)
 
 # 2. Issue an API key for it
 KEY_OUT=$(curl -s -X POST http://localhost:4000/api/rbac/principals/$PRIN/keys \
@@ -135,7 +135,7 @@ curl -X POST http://localhost:4000/api/rbac/assignments \
   -H "content-type: application/json" -H "authorization: Bearer $KEY" \
   -d "{
     \"principalId\":\"$PRIN\",
-    \"roleName\":\"invoker\",
+    \"roleName\":\"tool.invoker\",
     \"scope\":{\"workspace\":\"default\",\"server\":\"petstore\"}
   }"
 ```

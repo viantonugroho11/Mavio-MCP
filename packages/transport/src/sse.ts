@@ -18,7 +18,6 @@ interface Pending {
  */
 class SseSession implements Session {
   private readonly pending = new Map<string | number, Pending>();
-  private endpointUrl: string | null = null;
   private endpointReady!: Promise<string>;
   private endpointResolve!: (url: string) => void;
   private abort = new AbortController();
@@ -69,7 +68,6 @@ class SseSession implements Session {
 
     if (event === "endpoint") {
       const url = data.startsWith("http") ? data : new URL(data, this.sseUrl).toString();
-      this.endpointUrl = url;
       this.endpointResolve(url);
       return;
     }

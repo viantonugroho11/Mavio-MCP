@@ -36,7 +36,7 @@ describe("principal resolver — Space tokens (ADR-030)", () => {
     const p = await resolvePrincipalFromRequest(req("mst_good"), rbac, { space });
     expect(p?.id).toBe("u1");
     expect(p?.scopes).toEqual([]);
-    expect((p?.attributes?.space as { appId: string }).appId).toBe("app1");
+    expect(p?.attributes?.space).toMatchObject({ appId: "app1" });
   });
 
   it("never falls back to dev root for an invalid space token", async () => {

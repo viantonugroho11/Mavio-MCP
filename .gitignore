@@ -12,3 +12,5 @@ coverage/
 .mavio/
 
 graphify-out/
+test-results/
+playwright-report/

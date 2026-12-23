@@ -19,7 +19,7 @@ export default function ServersPage(): React.JSX.Element {
   const [connected, setConnected] = useState<Record<string, boolean>>({});
   const [connecting, setConnecting] = useState<string | null>(null);
 
-  const servers = data ?? [];
+  const servers = useMemo(() => data ?? [], [data]);
 
   // Servers that need the user's own credentials: has this user connected them yet?
   useEffect(() => {

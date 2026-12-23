@@ -5,7 +5,6 @@ import * as oidc from "openid-client";
 import { parseCookie, stringifySetCookie } from "cookie";
 import type { Principal } from "@mavio/core";
 import { RbacRepository } from "@mavio/registry";
-import { OIDC_PROVIDER_REPO } from "./auth.module.js";
 import { OidcClientCache } from "./oidc-client.cache.js";
 import { SessionStore } from "./session.store.js";
 import { OIDC_CLIENT_CACHE, SESSION_STORE, SESSION_TTL } from "./session.module.js";

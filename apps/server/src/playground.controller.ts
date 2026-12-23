@@ -16,8 +16,6 @@ interface InvokeBody {
   arguments: Record<string, unknown>;
 }
 
-const PLAYGROUND_REPO = Symbol("PLAYGROUND_REPO_LOCAL");
-
 @Controller("api/playground")
 @UseGuards(ApiKeyGuard, RbacGuard)
 export class PlaygroundController {
