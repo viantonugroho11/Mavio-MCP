@@ -37,6 +37,10 @@ Community + enterprise adoption > SaaS defensibility at this stage. Enterprise f
 - Third-party dep license audit part of CI.
 - Revisit if a competitive SaaS emerges and materially harms sustainability.
 
+## Implementation status (2026-12-23)
+Not decided. `LICENSE` contains the MIT license, while `package.json` and `apps/cli/package.json`
+declare Apache-2.0. The owner has to pick one and align both.
+
 ## Action Items
 - [ ] `LICENSE` file (Apache 2.0).
 - [ ] `NOTICE` file for third-party attributions.

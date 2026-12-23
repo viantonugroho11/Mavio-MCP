@@ -68,6 +68,19 @@ describe.skipIf(!url)("Space SQL (ADR-034) against Postgres", () => {
     expect(rows).toHaveLength(1);
   });
 
+  it("withholds effect:destructive until approval, and again once it is withdrawn", async () => {
+    const app = await repo.createApp({
+      name: "destructive", type: "confidential", allowedScopes: ["server:x", "effect:destructive"], workspaceId, ownerPrincipalId: owner, requireApproval: false,
+    });
+    const { token } = await repo.issueAppToken(app.id, 60);
+    const maxEffect = async () => (await repo.resolveToken(token))?.space.maxEffect;
+    expect(await maxEffect()).toBe("write");
+    await repo.setRequiresApproval(app.id, false);
+    expect(await maxEffect()).toBe("destructive");
+    await repo.setRequiresApproval(app.id, true);
+    expect(await maxEffect()).toBe("write");
+  });
+
   it("refuses to activate a version that does not exist", async () => {
     const app = await newApp("missing-version");
     await expect(repo.activateBundle(app.id, 9)).rejects.toThrow(/not found|bundle 9/);

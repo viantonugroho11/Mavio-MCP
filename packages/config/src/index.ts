@@ -7,6 +7,7 @@ import { MavioConfigSchema, type MavioConfig } from "./schema.js";
 export { MavioConfigSchema } from "./schema.js";
 export type {
   MavioConfig,
+  ToolSurfaceMode,
   ServerConfigEntry,
   OidcConfigEntry,
   OidcProviderConfigEntry,

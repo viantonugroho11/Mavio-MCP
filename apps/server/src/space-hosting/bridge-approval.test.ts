@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideCall, defaultMode, normalizeEffect } from "./approval.js";
+import { decideCall, modeForViewer, defaultMode, normalizeEffect } from "./approval.js";
 import {
   BridgeRefused,
   CallRateLimiter,
@@ -36,6 +36,13 @@ describe("approval defaults", () => {
   it("a stored ask on a write tool asks until the call is confirmed", () => {
     expect(decideCall({ effect: "write", storedMode: "ask", confirmed: false })).toEqual({ outcome: "confirm" });
     expect(decideCall({ effect: "write", storedMode: "ask", confirmed: true })).toEqual({ outcome: "allow" });
+  });
+
+  it("an owner's auto on a destructive tool does not apply to other viewers", () => {
+    const mode = (effect: "write" | "destructive", runsAsOwner: boolean) => modeForViewer({ effect, storedMode: "auto", runsAsOwner });
+    expect(mode("destructive", false)).toBe("ask");
+    expect(mode("destructive", true)).toBe("auto");
+    expect(mode("write", false)).toBe("auto");
   });
 
   it("a stored auto on a destructive tool runs only because a person set it", () => {

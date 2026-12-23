@@ -79,7 +79,7 @@ function normalizeTools(input: unknown[]): ToolDefinition[] {
   const out: ToolDefinition[] = [];
   for (const raw of input) {
     if (!raw || typeof raw !== "object") continue;
-    const t = raw as { name?: unknown; description?: unknown; inputSchema?: unknown; annotations?: unknown };
+    const t = raw as { name?: unknown; description?: unknown; inputSchema?: unknown; outputSchema?: unknown; annotations?: unknown };
     if (typeof t.name !== "string" || !t.name) continue;
     out.push({
       name: t.name,
@@ -88,6 +88,9 @@ function normalizeTools(input: unknown[]): ToolDefinition[] {
         t.inputSchema && typeof t.inputSchema === "object"
           ? (t.inputSchema as Record<string, unknown>)
           : { type: "object", properties: {} },
+      ...(t.outputSchema && typeof t.outputSchema === "object"
+        ? { outputSchema: t.outputSchema as Record<string, unknown> }
+        : {}),
       annotations: normalizeAnnotations(t.annotations),
     });
   }

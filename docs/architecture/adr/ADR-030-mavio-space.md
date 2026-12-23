@@ -1,6 +1,6 @@
 # ADR-030: Mavio Space — registered apps call MCP tools on behalf of users
 
-**Status:** Proposed
+**Status:** Accepted (implemented)
 **Date:** 2026-11-29
 **Deciders:** Platform Architecture, Security, DevEx
 **Depends on:** ADR-015, ADR-017 · **Relates:** ADR-009, ADR-016, ADR-018, ADR-020, ADR-021, ADR-029
@@ -231,14 +231,27 @@ consents. The web console has a consent page at `/space/consent` (browser hits o
 token cannot reach `/api/*` with the user's full RBAC. In single-user mode
 (`MAVIO_AUTH_MODE=single`) consent is given as the owner.
 
+Item 5 landed in `RouterService.callTool`. Audit rows and traces carry `spaceAppId` and `spaceGrantId`, and calls
+refused by authorization are now audited as `denied`. Metrics use a separate
+`mavio_space_invocations_total{app,outcome}`, because an app label on the router metrics would multiply every
+server and tool series.
+
+Item 6: `GET /space/v1/openapi.json`, one path per visible tool. Item 8: `@mavio/sdk/space`; the package is
+private until npm publishing is set up.
+
+Item 9 was an internal review. It found and fixed: `effect:destructive` was honored without admin clearance on app-only
+tokens, and withdrawing clearance did not reach existing tokens; an app used by an administrator was not held to its
+scopes; hosted Spaces (ADR-034) ignored the app's scopes; and other sites could frame the consent page. PKCE
+downgrade, redirect mismatch, code and refresh reuse, and revoked grants were already handled.
+
 ## Action Items
 1. [x] Migration: `space_apps`, `space_app_secrets`, `space_grants`, `space_tokens`; repositories in `@mavio/registry`.
 2. [x] Guard: resolve `azp` JWT to `{ principal, app, grant }`; effective-permission check (RBAC ∧ scope ∧ effect ∧ app active).
 3. [x] OAuth endpoints: authorize (consent UI), token (code+PKCE, client_credentials, refresh rotation), revoke.
 4. [x] REST gateway `/space/v1/tools*` over `RouterService.callTool` + HTTP error mapping + `Idempotency-Key`.
-5. [ ] Audit/metrics: add `appId`, `grantId` to `tool.invoke` events and Prometheus labels.
-6. [ ] OpenAPI 3.1 generation from the visible catalog.
+5. [x] Audit/metrics: add `appId`, `grantId` to `tool.invoke` events and Prometheus labels.
+6. [x] OpenAPI 3.1 generation from the visible catalog.
 7. [x] Web UI: Space admin pages + My Apps page.
-8. [ ] `@mavio/sdk` space client + PKCE helper + example app.
-9. [ ] Security review + tests: PKCE downgrade, redirect mismatch, scope escalation, revoked-grant token reuse, destructive without approval.
-10. [ ] Docs: `docs/SPACE.md`, update ADR-017 note, CHANGELOG.
+8. [x] `@mavio/sdk` space client + PKCE helper + example (in `docs/SPACE.md`; no separate example app).
+9. [x] Security review + tests: PKCE downgrade, redirect mismatch, scope escalation, revoked-grant token reuse, destructive without approval.
+10. [x] Docs: `docs/SPACE.md`, update ADR-017 note, CHANGELOG.

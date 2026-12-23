@@ -186,6 +186,17 @@ export function validateRequestedScopes(
   return [...out];
 }
 
+/** An app that still needs admin approval never holds `effect:destructive` (ADR-021, ADR-030). */
+export function effectiveAppScopes(scopes: string[], requiresApproval: boolean): string[] {
+  return requiresApproval ? scopes.filter((s) => s !== "effect:destructive") : scopes;
+}
+
+/** Limits a hosted Space's calls to what the app was approved for, whoever the call runs as (ADR-034). */
+export function hostedSpaceContext(app: SpaceApp): SpaceContext {
+  const scopes = effectiveAppScopes(app.allowedScopes, app.requiresApproval);
+  return { appId: app.id, grantId: null, scopes, maxEffect: maxEffectFromScopes(scopes, "write"), appActive: app.status === "active" };
+}
+
 export class SpaceRepository {
   constructor(private readonly db: Kysely<Database>) {}
 
@@ -642,6 +653,7 @@ export class SpaceRepository {
         "a.id as app_id",
         "a.status as app_status",
         "a.allowed_scopes",
+        "a.requires_approval",
         "p.type as principal_type",
         "p.workspace_id",
         "g.scopes as grant_scopes",
@@ -655,7 +667,8 @@ export class SpaceRepository {
     if (row.grant_id && (row.grant_revoked_at || !row.grant_scopes)) return null;
 
     // App-only tokens are bounded by the app's allow-list; user tokens by the grant.
-    const scopes = row.grant_id ? (row.grant_scopes ?? []) : row.allowed_scopes;
+    // Clearance is read on every call, so withdrawing it reaches tokens already issued.
+    const scopes = effectiveAppScopes(row.grant_id ? (row.grant_scopes ?? []) : row.allowed_scopes, row.requires_approval);
     return {
       principalId: row.principal_id,
       workspaceId: row.workspace_id,

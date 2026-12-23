@@ -9,6 +9,7 @@ import { RBAC_REPO, SPACE_REPO } from "./rbac.module.js";
 import { REDIS } from "./cache.module.js";
 import { resolvePrincipalFromRequest } from "./principal-resolver.js";
 import { spaceEnabled } from "./space-oauth.controller.js";
+import { buildSpaceOpenApi } from "./space-openapi.js";
 import {
   RedisIdempotencyStore,
   frameToHttp,
@@ -48,6 +49,15 @@ export class SpaceGatewayController {
     res.json({ tools: tools.map(toToolSummary) });
   }
 
+  /** OpenAPI 3.1 for exactly the tools this token may call, for client code generation. */
+  @Get("openapi.json")
+  async openapi(@Req() req: Request, @Res() res: Response): Promise<void> {
+    const auth = await this.authenticate(req, res, { needsRead: true });
+    if (!auth) return;
+    res.setHeader("cache-control", "private, no-store");
+    res.json(buildSpaceOpenApi(await this.router.listVisibleTools(auth.principal)));
+  }
+
   @Get("tools/:name")
   async describe(@Param("name") name: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     const auth = await this.authenticate(req, res, { needsRead: true });
@@ -57,7 +67,11 @@ export class SpaceGatewayController {
       res.status(404).json({ error: "not_found", message: `tool ${name} not found or not visible` });
       return;
     }
-    res.json({ ...toToolSummary(tool), inputSchema: tool.inputSchema });
+    res.json({
+      ...toToolSummary(tool),
+      inputSchema: tool.inputSchema,
+      ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
+    });
   }
 
   /** `POST /space/v1/tools/{serverId}.{tool}:invoke` (Google-style custom method). */

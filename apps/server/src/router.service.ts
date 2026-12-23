@@ -33,7 +33,7 @@ import {
   RateLimiter,
   type Redis,
 } from "@mavio/cache";
-import type { MavioConfig } from "@mavio/config";
+import type { MavioConfig, ToolSurfaceMode } from "@mavio/config";
 import {
   BREAKER_STATE_VALUE,
   injectTraceHeaders,
@@ -57,7 +57,10 @@ import { MAVIO_CONFIG } from "./config.module.js";
 import { DEFAULT_MAX_RESULT_CHARS, capResultText } from "./result-cap.js";
 import { annotationsForEffect, resolveToolEffect, type ToolEffect } from "./tool-effect.js";
 import { ToolSearchIndex, type SearchHit, type SearchOptions, type SearchableTool } from "./meta-tools/search.js";
-import { MetaToolArgumentError, isDiscoveryTool, runDiscoveryTool, type DiscoveryDeps } from "./meta-tools/discovery.js";
+import { DISCOVERY_TOOLS, MetaToolArgumentError, isDiscoveryTool, publicSchema, runDiscoveryTool, type DiscoveryDeps } from "./meta-tools/discovery.js";
+import { EXECUTE_TOOL, parseExecuteArgs, runExecutions, type MetaRun } from "./meta-tools/execute.js";
+import { RequestBuildError, isBadArguments, isRequestBuildFailure } from "./fail-stage.js";
+import { diffAgainstSchema, type SchemaDiff } from "./schema-drift.js";
 import { METRICS } from "./observability.module.js";
 import { SqlDispatcher } from "./sql-dispatcher.js";
 import { NosqlDispatcher } from "./nosql-dispatcher.js";
@@ -75,10 +78,28 @@ interface DispatchResult {
   isError: boolean;
   backendRequest?: Record<string, unknown>;
   backendResponse?: Record<string, unknown>;
+  /** The backend answered, but its answer could not be read as declared. */
+  unreadable?: boolean;
+  /** The part of the response the tool's output schema describes; absent when it does not apply. */
+  comparable?: { value: unknown; status?: number };
+}
+
+/** Filled in while dispatching, so a trace still has the request when the backend throws. */
+interface DispatchCapture {
+  backendRequest?: Record<string, unknown>;
+}
+
+interface CallOptions {
+  /** Return the whole result; the caller applies `router.maxResultChars` itself. */
+  uncapped?: boolean;
+  metaRun?: MetaRun;
 }
 
 const SEARCH_INDEX_TTL_MS = 5 * 60 * 1000;
 const META_TOOL_PREFIX = "mavio_";
+const META_SURFACE_INSTRUCTIONS =
+  "This server lists four tools instead of every upstream tool. Find a tool with mavio_search_tools, " +
+  "read its arguments with mavio_get_tool_schema, then run it with mavio_execute_tools.";
 
 @Injectable()
 export class RouterService implements OnModuleInit {
@@ -86,6 +107,9 @@ export class RouterService implements OnModuleInit {
   private readonly limiter: RateLimiter;
   private readonly maxResultChars: number;
   private readonly builtinTools: BuiltinToolsConfig;
+  private readonly routerConfig: MavioConfig["router"];
+  /** Breaker keys seen per server; there is one per account. */
+  private readonly breakerKeys = new Map<string, Set<string>>();
   private searchIndex: { builtAt: number; index: Promise<ToolSearchIndex> } | null = null;
 
   private readonly traceFailures: TraceFailureReporter;
@@ -110,6 +134,7 @@ export class RouterService implements OnModuleInit {
   ) {
     this.traceFailures = new TraceFailureReporter(metrics);
     this.breaker = new CircuitBreaker(config.router.circuitBreaker ?? {});
+    this.routerConfig = config.router;
     this.limiter = new RateLimiter(redis);
     this.maxResultChars = config.router.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     this.builtinTools = config.builtin.enabled ? config.builtin.tools : {};
@@ -171,6 +196,7 @@ export class RouterService implements OnModuleInit {
     if (frame.method === "initialize") {
       const clientInfo = (frame.params as { clientInfo?: Record<string, unknown> } | undefined)?.clientInfo;
       if (sessionId && clientInfo) this.mcpSessions.setClientInfo(sessionId, clientInfo);
+      const surface = await this.toolSurface(principal, sessionId);
       return {
         jsonrpc: "2.0",
         id: frame.id ?? null,
@@ -178,12 +204,14 @@ export class RouterService implements OnModuleInit {
           protocolVersion: "2024-11-05",
           serverInfo: { name: "mavio-mcp", version: "0.1.0-mvp" },
           capabilities: { tools: {} },
+          ...(surface === "meta" ? { instructions: META_SURFACE_INSTRUCTIONS } : {}),
         },
       };
     }
 
     if (frame.method === "tools/list") {
-      const tools = await this.listAllTools();
+      const surface = await this.toolSurface(principal, sessionId);
+      const tools = surface === "meta" ? metaToolDefinitions() : await this.listAllTools();
       return { jsonrpc: "2.0", id: frame.id ?? null, result: { tools } };
     }
 
@@ -191,12 +219,32 @@ export class RouterService implements OnModuleInit {
       const params = (frame.params ?? {}) as { name?: string; arguments?: Record<string, unknown> };
       if (!params.name) return errorFrame(frame.id, -32602, "missing tool name");
       if (params.name.startsWith(META_TOOL_PREFIX) && !params.name.includes(".")) {
-        return this.callMetaTool(frame, params.name, params.arguments ?? {}, principal);
+        return this.callMetaTool(frame, params.name, params.arguments ?? {}, principal, sessionId);
       }
       return this.callTool(frame, params.name, params.arguments ?? {}, principal, sessionId);
     }
 
     return errorFrame(frame.id, -32601, `method not supported: ${frame.method ?? "?"}`);
+  }
+
+  /** Which tool list this caller gets (ADR-029). Tools can be called by name in either. */
+  private async toolSurface(principal: Principal | undefined, sessionId?: string): Promise<"flat" | "meta"> {
+    const session = sessionId ? this.mcpSessions.get(sessionId) : undefined;
+    if (session?.toolSurface) return session.toolSurface;
+    const overrides = this.routerConfig.toolSurfaceByPrincipal ?? {};
+    const mode: ToolSurfaceMode =
+      (principal && Object.hasOwn(overrides, principal.id) ? overrides[principal.id] : undefined) ??
+      this.routerConfig.toolSurface ??
+      "flat";
+    let surface: "flat" | "meta";
+    if (mode === "auto") {
+      const visible = await this.listVisibleTools(principal);
+      surface = visible.length > (this.routerConfig.metaThreshold ?? 64) ? "meta" : "flat";
+    } else {
+      surface = mode;
+    }
+    if (session) session.toolSurface = surface;
+    return surface;
   }
 
   async invokeAndReturn(
@@ -224,7 +272,6 @@ export class RouterService implements OnModuleInit {
     filter: { server?: string } = {},
   ): Promise<VisibleTool[]> {
     const servers = (await this.loadServers()).filter((s) => !filter.server || s.id === filter.server);
-    const space = spaceContextOf(principal?.attributes);
     const out: VisibleTool[] = [];
     for (const s of servers) {
       if (s.approvalStatus && s.approvalStatus !== "approved") continue;
@@ -232,14 +279,14 @@ export class RouterService implements OnModuleInit {
       const metadata = s.metadata as Record<string, unknown> | undefined;
       for (const t of caps?.tools ?? []) {
         const effect = resolveToolEffect(t, metadata);
-        if (space && !spaceEffectAllows(space, effect).allowed) continue;
-        if (!(await this.authorizeTool(principal, s, t.name)).allowed) continue;
+        if (!(await this.authorizeTool(principal, s, t.name, effect)).allowed) continue;
         out.push({
           name: `${s.id}.${t.name}`,
           server: s.id,
           tool: t.name,
           description: t.description,
-          inputSchema: t.inputSchema as Record<string, unknown>,
+          inputSchema: publicSchema(t.inputSchema),
+          ...(t.outputSchema ? { outputSchema: publicSchema(t.outputSchema) } : {}),
           effect,
         });
       }
@@ -261,7 +308,9 @@ export class RouterService implements OnModuleInit {
     for (const s of servers) {
       const caps = await this.loadCapabilities(s.id);
       const metadata = s.metadata as Record<string, unknown> | undefined;
-      for (const t of caps?.tools ?? []) {
+      for (const { outputSchema: _, ...t } of caps?.tools ?? []) {
+        // MCP clients reject a result without structuredContent when an output
+        // schema is listed, and the router returns text only.
         const effect = resolveToolEffect(t, metadata);
         out.push({
           ...t,
@@ -278,20 +327,27 @@ export class RouterService implements OnModuleInit {
     principal: Principal | undefined,
     descriptor: ServerDescriptor,
     toolName: string,
+    effect?: ToolEffect,
   ): Promise<{ allowed: boolean; reason?: string }> {
     if (!principal) return { allowed: false, reason: "no principal" };
-    if (principal.scopes.includes("*")) return { allowed: true };
-    // ADR-030: a Space app is bounded by its grant before the user's RBAC is asked.
+    // ADR-030: a Space app is bounded by its grant before the user's own rights,
+    // an administrator's included.
     const space = spaceContextOf(principal.attributes);
     if (space) {
       const scoped = spaceScopeAllows(space, descriptor.id, toolName);
       if (!scoped.allowed) return scoped;
+      if (effect) {
+        const ceiling = spaceEffectAllows(space, effect);
+        if (!ceiling.allowed) return ceiling;
+      }
     }
+    if (principal.scopes.includes("*")) return { allowed: true };
     return this.policy.can(principal, Actions.ToolInvoke, {
       workspace: descriptor.workspaceId,
       project: descriptor.projectId,
       server: descriptor.id,
       tool: toolName,
+      ...(effect ? { effect } : {}),
     });
   }
 
@@ -348,7 +404,7 @@ export class RouterService implements OnModuleInit {
       listServers: () => this.loadServers(),
       listAccounts: (id) => this.registry.accounts.list(id),
       loadCapabilities: (id) => this.loadCapabilities(id),
-      canInvoke: async (d, tool) => (await this.authorizeTool(principal, d, tool)).allowed,
+      canInvoke: async (d, tool, effect) => (await this.authorizeTool(principal, d, tool, effect)).allowed,
       isConnected: (d) => this.upstream.connectionStatus(principal, d),
       search: (q, opts) => this.searchTools(q, opts),
     };
@@ -360,11 +416,17 @@ export class RouterService implements OnModuleInit {
     name: string,
     args: Record<string, unknown>,
     principal: Principal | undefined,
+    sessionId?: string,
   ): Promise<MCPFrame> {
-    if (!isDiscoveryTool(name)) return errorFrame(frame.id, -32602, `Tool not found: ${name}`);
+    if (name !== EXECUTE_TOOL.name && !isDiscoveryTool(name)) return errorFrame(frame.id, -32602, `Tool not found: ${name}`);
     let result: unknown;
     try {
-      result = await runDiscoveryTool(name, this.discoveryDeps(principal), args);
+      if (isDiscoveryTool(name)) {
+        if (name === "mavio_search_tools") this.metrics.metaSearchTotal.inc();
+        result = await runDiscoveryTool(name, this.discoveryDeps(principal), args);
+      } else {
+        result = await this.executeTools(args, principal, sessionId);
+      }
     } catch (err) {
       if (err instanceof MetaToolArgumentError) {
         return errorFrame(frame.id, -32602, `Invalid arguments for ${name}: ${err.message}`);
@@ -377,6 +439,36 @@ export class RouterService implements OnModuleInit {
       id: frame.id ?? null,
       result: { content: [{ type: "text", text: capped.text }], isError: false },
     };
+  }
+
+  /** `mavio_execute_tools`: a front end to `callTool`, so every step gets every check. */
+  private async executeTools(
+    args: Record<string, unknown>,
+    principal: Principal | undefined,
+    sessionId: string | undefined,
+  ): Promise<unknown> {
+    const req = parseExecuteArgs(args);
+    const mode = req.compose ? "compose" : "batch";
+    return withSpan(
+      `mavio.meta.execute ${mode}`,
+      () =>
+        runExecutions(
+          req,
+          (tool, stepArgs, metaRun) => {
+            this.metrics.metaExecuteSteps.inc({ mode });
+            return this.callTool(
+              { jsonrpc: "2.0", id: metaRun.step, method: "tools/call", params: { name: tool, arguments: stepArgs } },
+              tool,
+              stepArgs,
+              principal,
+              sessionId,
+              { uncapped: true, metaRun },
+            );
+          },
+          this.maxResultChars,
+        ),
+      { kind: SpanKind.INTERNAL, attributes: { "mavio.meta.mode": mode, "mavio.meta.steps": req.executions.length } },
+    );
   }
 
   /** ADR-029: ranked tool search over the capability cache. */
@@ -417,6 +509,7 @@ export class RouterService implements OnModuleInit {
     args: Record<string, unknown>,
     principal?: Principal,
     sessionId?: string,
+    options: CallOptions = {},
   ): Promise<MCPFrame> {
     const parsed = parseToolName(fqName);
     if (!parsed) {
@@ -451,19 +544,32 @@ export class RouterService implements OnModuleInit {
     const accountKey = `${serverId}@${account.id}`;
     let effective = withAccountOverrides(descriptor, account.transportOverrides);
 
-    const decision = await this.authorizeTool(principal, descriptor, toolName);
-    if (!decision.allowed) return errorFrame(frame.id, -32003, `authz denied: ${decision.reason}`);
-
     const caps = await this.loadCapabilities(serverId);
     const tool = caps?.tools?.find((t) => t.name === toolName);
-    if (!tool) return errorFrame(frame.id, -32001, `tool ${fqName} not found`);
-    const schema = tool.inputSchema as Record<string, unknown>;
-    const effect = resolveToolEffect(tool, descriptor.metadata as Record<string, unknown> | undefined);
+    const effect = tool && resolveToolEffect(tool, descriptor.metadata as Record<string, unknown> | undefined);
+    // ADR-030: says which app made the call; without it the row reads as a direct call by the user.
     const spaceCtx = spaceContextOf(principal?.attributes);
-    if (spaceCtx) {
-      const effectDecision = spaceEffectAllows(spaceCtx, effect);
-      if (!effectDecision.allowed) return errorFrame(frame.id, -32003, `authz denied: ${effectDecision.reason}`);
+    const origin = {
+      sessionId: sessionId ?? null,
+      ...(spaceCtx ? { spaceAppId: spaceCtx.appId, spaceGrantId: spaceCtx.grantId } : {}),
+      ...(options.metaRun ? { metaRunId: options.metaRun.id, metaStep: options.metaRun.step } : {}),
+    };
+
+    const decision = await this.authorizeTool(principal, descriptor, toolName, effect);
+    if (!decision.allowed) {
+      if (spaceCtx) this.metrics.spaceInvocations.inc({ app: spaceCtx.appId, outcome: "denied" });
+      this.audit.log({
+        actorId: principal?.id ?? null,
+        actorType: principal?.type ?? null,
+        action: "tool.invoke",
+        resource: { server: serverId, tool: toolName },
+        outcome: "denied",
+        metadata: { ...origin, outcome: "denied", reason: decision.reason },
+      });
+      return errorFrame(frame.id, -32003, `authz denied: ${decision.reason}`);
     }
+    if (!tool || !effect) return errorFrame(frame.id, -32001, `tool ${fqName} not found`);
+    const schema = tool.inputSchema as Record<string, unknown>;
 
     const perServerRpm = Number(
       (descriptor.metadata as { rateLimitRpm?: number } | undefined)?.rateLimitRpm ?? 0,
@@ -488,7 +594,7 @@ export class RouterService implements OnModuleInit {
           action: "tool.invoke",
           resource: { server: serverId, tool: toolName },
           outcome: "error",
-          metadata: { outcome: "session_limit", sessionId, reason: check.message },
+          metadata: { ...origin, outcome: "session_limit", reason: check.message },
         });
         return errorFrame(frame.id, check.code, check.message);
       }
@@ -526,14 +632,19 @@ export class RouterService implements OnModuleInit {
     let outcome: "ok" | "error" | "circuit_open" = "ok";
     let capturedDispatch: DispatchResult | null = null;
     let capturedError: Error | null = null;
+    const capture: DispatchCapture = {};
+    let schemaDiff: SchemaDiff | null = null;
     let resultChars = 0;
     let truncated = false;
     try {
       const dispatched = await withSpan(
         `mavio.router.call ${serverId}.${toolName}`,
         () =>
-          this.breaker.execute(accountKey, () =>
-            this.dispatchByKind(target, toolName, schema, args),
+          this.breaker.execute(
+            accountKey,
+            () => this.dispatchByKind(target, toolName, schema, args, capture),
+            // The backend was never called, so this must not cut it off for everyone else.
+            isRequestBuildFailure,
           ),
         {
           kind: SpanKind.SERVER,
@@ -549,12 +660,15 @@ export class RouterService implements OnModuleInit {
       outcome = dispatched.isError ? "error" : "ok";
       if (dispatched.isError) {
         this.metrics.upstreamErrors.inc({ server: serverId, kind: descriptor.transport.type });
+      } else if (tool.outputSchema && dispatched.comparable && describesStatus(tool.outputSchema, dispatched.comparable.status)) {
+        schemaDiff = diffAgainstSchema(tool.outputSchema, dispatched.comparable.value);
+        if (schemaDiff) this.metrics.schemaDriftTotal.inc({ server: serverId, tool: toolName });
       }
       const fullText =
         typeof dispatched.result === "string"
           ? dispatched.result
           : JSON.stringify(dispatched.result) ?? "";
-      const capped = capResultText(fullText, this.maxResultChars);
+      const capped = capResultText(fullText, options.uncapped ? Number.POSITIVE_INFINITY : this.maxResultChars);
       resultChars = capped.totalChars;
       truncated = capped.truncated;
       if (truncated) this.metrics.resultTruncatedTotal.inc({ server: serverId });
@@ -568,7 +682,9 @@ export class RouterService implements OnModuleInit {
       };
       return clientResponse;
     } catch (err) {
-      this.metrics.upstreamErrors.inc({ server: serverId, kind: descriptor.transport.type });
+      if (!isRequestBuildFailure(err)) {
+        this.metrics.upstreamErrors.inc({ server: serverId, kind: descriptor.transport.type });
+      }
       capturedError = err instanceof Error ? err : new Error(String(err));
       if (err instanceof CircuitOpenError) {
         outcome = "circuit_open";
@@ -576,6 +692,7 @@ export class RouterService implements OnModuleInit {
       }
       outcome = "error";
       const message = err instanceof Error ? err.message : String(err);
+      if (isBadArguments(err)) return errorFrame(frame.id, -32602, `invalid arguments: ${message}`);
       return errorFrame(frame.id, -32000, `dispatch failed: ${message}`);
     } finally {
       const nsBig = process.hrtime.bigint() - started;
@@ -585,8 +702,9 @@ export class RouterService implements OnModuleInit {
       this.metrics.routerDuration.observe({ server: serverId, tool: toolName, outcome }, seconds);
       this.metrics.breakerState.set(
         { server: serverId },
-        BREAKER_STATE_VALUE[this.breaker.snapshot(serverId)],
+        this.worstBreakerState(serverId, accountKey),
       );
+      if (spaceCtx) this.metrics.spaceInvocations.inc({ app: spaceCtx.appId, outcome });
       if (sessionId) {
         const responseJson = capturedDispatch ? JSON.stringify(capturedDispatch.result) : "";
         this.mcpSessions.recordOutcome(sessionId, outcome !== "ok", responseJson.length);
@@ -597,18 +715,16 @@ export class RouterService implements OnModuleInit {
         action: "tool.invoke",
         resource: { server: serverId, tool: toolName },
         outcome: outcome === "ok" ? "ok" : "error",
-        metadata: { outcome, durationMs: latencyMs, sessionId: sessionId ?? null, effect, resultChars, truncated },
+        metadata: { ...origin, outcome, durationMs: latencyMs, effect, resultChars, truncated },
       });
       // Trace capture: always-on for errors, opt-in (trace.enabled) for success.
       const traceEnabled =
         (descriptor.metadata as { trace?: { enabled?: boolean } } | undefined)?.trace?.enabled ??
         false;
-      if (traceEnabled || capturedError || capturedDispatch?.isError) {
-        const failStage: FailStage | null = capturedError
-          ? "backend"
-          : capturedDispatch?.isError
-            ? "transform_response"
-            : null;
+      // Drift alone does not store a trace: the call succeeded, and keeping its
+      // body is what trace.enabled opts in to. The metric always counts it.
+      if (traceEnabled || capturedError || capturedDispatch?.isError || capturedDispatch?.unreadable) {
+        const failStage = failStageOf(capturedError, capturedDispatch, schemaDiff);
         const hop: HopRecord = {
           stage: descriptor.transport.type,
           startedAt: new Date(Date.now() - latencyMs).toISOString(),
@@ -621,15 +737,15 @@ export class RouterService implements OnModuleInit {
             workspaceId: descriptor.workspaceId,
             serverId,
             toolName,
-            clientRequest: { args, sessionId: sessionId ?? null },
-            backendRequest: capturedDispatch?.backendRequest ?? {},
+            clientRequest: { args, ...origin },
+            backendRequest: capturedDispatch?.backendRequest ?? capture.backendRequest ?? {},
             backendResponse: capturedDispatch?.backendResponse ?? (capturedError ? { error: capturedError.message } : {}),
             clientResponse: capturedDispatch
               ? { result: capturedDispatch.result, isError: capturedDispatch.isError }
               : { error: capturedError?.message ?? "unknown" },
             hops: [hop],
             failStage,
-            schemaDiff: null,
+            schemaDiff,
             nodeId: process.env.MAVIO_NODE_ID ?? null,
             latencyMs,
           })
@@ -638,11 +754,19 @@ export class RouterService implements OnModuleInit {
     }
   }
 
+  /** The gauge has one series per server; an open breaker on any account must show. */
+  private worstBreakerState(serverId: string, accountKey: string): number {
+    const keys = this.breakerKeys.get(serverId) ?? new Set<string>();
+    this.breakerKeys.set(serverId, keys.add(accountKey));
+    return Math.max(...[...keys].map((k) => BREAKER_STATE_VALUE[this.breaker.snapshot(k)]));
+  }
+
   private async dispatchByKind(
     descriptor: ServerDescriptor,
     toolName: string,
     schema: Record<string, unknown>,
     args: Record<string, unknown>,
+    capture: DispatchCapture,
   ): Promise<DispatchResult> {
     const httpMeta = schema["x-mavio-http"] as { method: string; path: string } | undefined;
     const sqlMeta = schema["x-mavio-sql"] as
@@ -662,7 +786,7 @@ export class RouterService implements OnModuleInit {
       return callBuiltinTool(this.builtinTools, toolName, args);
     }
     if (descriptor.transport.type === "http" && httpMeta) {
-      return this.dispatchOpenApi(descriptor.transport, httpMeta, args);
+      return this.dispatchOpenApi(descriptor.transport, httpMeta, args, capture);
     }
     if (descriptor.transport.type === "sql" && sqlMeta) {
       const result = await this.sql.dispatch(descriptor.id, descriptor.transport, sqlMeta, args);
@@ -684,14 +808,17 @@ export class RouterService implements OnModuleInit {
       };
       return { result, isError: Array.isArray(result.errors) && result.errors.length > 0 };
     }
-    return this.dispatchNativeMcp(descriptor, toolName, args);
+    return this.dispatchNativeMcp(descriptor, toolName, args, capture);
   }
 
   private async dispatchOpenApi(
     transport: Extract<TransportDescriptor, { type: "http" }>,
     meta: { method: string; path: string },
     args: Record<string, unknown>,
+    capture: DispatchCapture,
   ): Promise<DispatchResult> {
+    const missing = missingPathParams(meta.path, args);
+    if (missing.length > 0) throw new RequestBuildError(`missing path parameter(s): ${missing.join(", ")}`);
     let path = meta.path;
     const query = new URLSearchParams();
     const body = args["body"];
@@ -712,23 +839,29 @@ export class RouterService implements OnModuleInit {
       Object.entries({ ...transport.headers, ...bearerHeaderFromAuth(transport.auth) }).map(([k, v]) => [k.toLowerCase(), v]),
     );
     const headers = { ...contentType, ...configured };
+    // Any configured header can hold a secret under any name: record names only.
+    capture.backendRequest = {
+      method: meta.method,
+      url,
+      headers: { ...contentType, ...Object.fromEntries(Object.keys(configured).map((k) => [k, REDACTED])) },
+      body,
+    };
     const res = await request(url, {
       method: meta.method as "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
       headers: injectTraceHeaders(headers),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const text = await res.body.text();
-    const parsed = safeJson(text) ?? text;
+    const json = parseJson(text);
+    const parsed = json.ok ? json.value : text;
+    const isError = res.statusCode >= 400;
+    const claimsJson = /\bjson\b/i.test(String(res.headers?.["content-type"] ?? ""));
     return {
       result: parsed,
-      isError: res.statusCode >= 400,
-      // Any configured header can hold a secret under any name: record names only.
-      backendRequest: {
-        method: meta.method,
-        url,
-        headers: { ...contentType, ...Object.fromEntries(Object.keys(configured).map((k) => [k, REDACTED])) },
-        body,
-      },
+      isError,
+      unreadable: !isError && claimsJson && text.trim() !== "" && !json.ok,
+      ...(json.ok ? { comparable: { value: parsed, status: res.statusCode } } : {}),
+      backendRequest: capture.backendRequest,
       backendResponse: { status: res.statusCode, headers: Object.fromEntries(Object.entries(res.headers ?? {})), body: parsed },
     };
   }
@@ -737,7 +870,9 @@ export class RouterService implements OnModuleInit {
     descriptor: ServerDescriptor,
     toolName: string,
     args: Record<string, unknown>,
+    capture: DispatchCapture,
   ): Promise<DispatchResult> {
+    capture.backendRequest = { method: "tools/call", params: { name: toolName, arguments: args } };
     let session: Session | undefined;
     try {
       session = await this.transports.open(descriptor.transport);
@@ -748,7 +883,15 @@ export class RouterService implements OnModuleInit {
         params: { name: toolName, arguments: args },
       };
       const response = await session.send(forwarded);
-      return { result: response.result ?? response.error, isError: Boolean(response.error) };
+      const result = response.result as { isError?: unknown; structuredContent?: unknown } | undefined;
+      return {
+        result: response.result ?? response.error,
+        // A tool that failed upstream answers with a normal result marked isError.
+        isError: Boolean(response.error) || result?.isError === true,
+        ...(result?.structuredContent !== undefined ? { comparable: { value: result.structuredContent } } : {}),
+        backendRequest: capture.backendRequest,
+        backendResponse: response.error ? { error: response.error } : { result: response.result },
+      };
     } finally {
       if (session) await session.close().catch(() => undefined);
     }
@@ -761,17 +904,50 @@ export interface VisibleTool {
   tool: string;
   description?: string;
   inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   effect: ToolEffect;
+}
+
+function metaToolDefinitions(): ToolDefinition[] {
+  return [
+    ...DISCOVERY_TOOLS.map((t) => ({ ...t, annotations: { readOnlyHint: true } })),
+    { ...EXECUTE_TOOL, annotations: { readOnlyHint: false, destructiveHint: true } },
+  ];
+}
+
+/** ADR-020: the first stage at which the call went wrong, or null when it did not. */
+function failStageOf(error: Error | null, dispatched: DispatchResult | null, drift: SchemaDiff | null): FailStage | null {
+  if (error) {
+    if (isRequestBuildFailure(error)) return "transform_request";
+    // Dispatch had returned, so the backend did its part.
+    return dispatched ? "transform_response" : "backend";
+  }
+  if (dispatched?.isError) return "backend";
+  if (dispatched?.unreadable) return "transform_response";
+  return drift ? "schema_validate" : null;
+}
+
+/** An OpenAPI output schema belongs to one status; a 202 body need not look like the 200 one. */
+function describesStatus(schema: Record<string, unknown>, status: number | undefined): boolean {
+  const declared = schema["x-mavio-status"];
+  return status === undefined || typeof declared !== "string" || declared === "2XX" || declared === String(status);
+}
+
+/** Placeholders in `path` that the call gives no value for. */
+function missingPathParams(path: string, args: Record<string, unknown>): string[] {
+  return [...path.matchAll(/\{([^{}]+)\}/g)]
+    .map((m) => m[1]!)
+    .filter((name) => args[name] === undefined || args[name] === null || args[name] === "");
 }
 
 function errorFrame(id: MCPFrame["id"], code: number, message: string): MCPFrame {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
 }
 
-function safeJson(input: string): unknown {
+function parseJson(input: string): { ok: true; value: unknown } | { ok: false } {
   try {
-    return JSON.parse(input);
+    return { ok: true, value: JSON.parse(input) as unknown };
   } catch {
-    return null;
+    return { ok: false };
   }
 }

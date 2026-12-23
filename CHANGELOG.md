@@ -4,6 +4,36 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-23
+
+### Upgrade notes
+- **Space apps can lose access.** An app now needs admin clearance to run destructive tools even with tokens it already has, and
+  is held to its scopes when the user is an administrator. Hosted Spaces are held to the app's `allowedScopes`; add the
+  servers they use before upgrading.
+- **Different errors for bad arguments.** A call that cannot be built, such as one missing a path parameter, now returns
+  JSON-RPC `-32602` (HTTP `422` on `/space/v1`). It used to be sent to the backend or return `-32000` (`502`).
+- MCP tools that fail upstream now return `isError: true`. They used to look successful.
+- Import OpenAPI and MCP servers again to get schema drift detection.
+
+### Added
+- `mavio_execute_tools`: run up to 16 tools at once, or chain up to 8 steps that use each other's results.
+- `router.toolSurface` (`flat`, `meta` or `auto`): list four meta-tools instead of the whole catalog. Default is unchanged.
+- Audit rows, traces and `mavio_space_invocations_total` name the Space app behind a call. Refused tool calls are audited.
+- `GET /space/v1/openapi.json`, a TypeScript client in `@mavio/sdk/space`, and a [Space guide](docs/SPACE.md).
+- Schema drift detection for OpenAPI and MCP tools, with `mavio_schema_drift_total`.
+- OPA and Cedar policies receive the tool's effect as `resource.effect`.
+
+### Fixed
+- Traces name the stage that failed, and keep the request when the backend cannot be reached.
+- Bad arguments no longer count against a server's circuit breaker.
+- `mavio_breaker_state` always showed closed; it now shows the worst state of the server's accounts.
+- Row filters in hosted Space actions always failed.
+- The README example for `/space/v1` sent arguments in the wrong shape.
+
+### Security
+- Other sites can no longer show the console in a frame, which protects the Space consent page.
+- "Always allow" for a destructive tool in a hosted Space applies only to its owner, unless the Space is delegated.
+
 ## [1.13.2] — 2026-12-23
 
 ### Upgrade notes

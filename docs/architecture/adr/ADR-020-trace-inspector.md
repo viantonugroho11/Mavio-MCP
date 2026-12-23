@@ -1,6 +1,6 @@
 # ADR-020: Trace Inspector — per-invoke transform tracing, replay, and schema-drift detection
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-08-07
 **Deciders:** Platform Architecture, SRE, Security, DevEx
 
@@ -105,12 +105,30 @@ Rejecting Option B matters: keeping traces separate from audit preserves ADR-016
 
 Cheapest test: add a temporary, single-server capture that dumps `backend_request` (post-transform) + `backend_response` to a JSONL file behind a flag. Next real incident, confirm the file alone resolves root cause without opening the backend — and audit the dump for leaked secrets. If it does → build; if operators still need the backend → the gap is elsewhere and this ADR is premature.
 
+## Implementation status (2026-12-23)
+**Capture.** Failed calls are always stored. Successful calls are stored only for servers with
+`metadata.trace.enabled`. Sampling, body caps and custom redaction keys from the design are not configurable.
+
+**Fail stages.** `transform_request`: the call could not be built, and the backend was not contacted.
+`backend`: connection error, HTTP 4xx/5xx, GraphQL or JSON-RPC error, or an MCP result with `isError`.
+`transform_response`: the backend answered with a body that is not the JSON it claims to be, or the answer could
+not be processed. `schema_validate`: the call worked but the body does not match the imported schema.
+
+**Schema drift.** `apps/server/src/schema-drift.ts` compares the response with the `outputSchema` saved at import, for
+OpenAPI servers (first 2xx JSON response, same status only) and MCP tools with `structuredContent`. SQL,
+GraphQL and NoSQL tools have no output schema. Drift never fails the call. It always counts in
+`mavio_schema_drift_total{server,tool}`, and is stored as a trace only when tracing is on for that server, because the
+trace keeps the response body. New fields alone are not drift. Servers imported before this change have no output
+schema until they are imported again.
+
+Open: the spike was skipped, `mavio trace` CLI commands, trace settings in the config file, and a security review of redaction.
+
 ## Action Items
 - [ ] Spike: temporary flagged JSONL capture on one server; validate root-cause-from-trace + secret redaction (gates the whole ADR).
-- [ ] Migration: `invocation_traces` table + `(server_id, tool_name, timestamp DESC)` and `(fail_stage, timestamp DESC)` indexes; monthly partition or short-retention auto-drop.
+- [x] Migration: `invocation_traces` table + `(server_id, tool_name, timestamp DESC)` and `(fail_stage, timestamp DESC)` indexes; monthly partition or short-retention auto-drop.
 - [ ] Router: capture hook in the transform dispatch path — no-op when `trace.enabled` false; error-biased sampling; body cap + redaction (reuse `@mavio/audit` redactor).
-- [ ] `SchemaDiffService` in `@mavio/registry` — diff live response vs capability snapshot; emit `schema_diff` + drift metric.
-- [ ] `POST /api/traces/:id/replay` through the normal router path (RBAC + rate limit + audited).
+- [x] `SchemaDiffService` in `@mavio/registry` — diff live response vs capability snapshot; emit `schema_diff` + drift metric.
+- [x] `POST /api/traces/:id/replay` through the normal router path (RBAC + rate limit + audited).
 - [ ] API `GET /api/traces(?filters)` + `/:id`; CLI `mavio trace tail|replay`; web per-tool "Traces" tab.
 - [ ] Config schema in `@mavio/config`; security review of `backend_request` redaction before GA.
 - [x] Retention job: hourly in the server, `trace.retentionDays` (default 7).

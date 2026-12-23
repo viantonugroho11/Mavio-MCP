@@ -1,6 +1,6 @@
 # ADR-022: Event Bridge (webhook/stream ↔ MCP)
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-08-09
 **Deciders:** Platform team
 
@@ -96,12 +96,15 @@ marketplace, multi-region cache).
 - Bus adapter is pluggable — Redis Streams default, NATS JetStream and Kafka
   optional. No hard dependency on any single broker.
 
+## Implementation status (2026-12-23)
+Webhook ingress shipped, with approval, HMAC and schema checks. No Kafka or NATS adapter is registered, and the egress bus is not built.
+
 ## Action Items
 1. [ ] Spike: measure current SSE reconnect gap on a killed replica (baseline).
-2. [ ] Draft `event_routes` migration + registry API.
-3. [ ] Prototype webhook ingress (HMAC + JSON Schema validate) → `tools/call`.
+2. [x] Draft `event_routes` migration + registry API.
+3. [x] Prototype webhook ingress (HMAC + JSON Schema validate) → `tools/call`.
 4. [ ] Prototype Redis Streams egress with `last-event-id` resume.
 5. [ ] Decide bus default (Redis Streams vs NATS JetStream) after spike.
-6. [ ] Update RBAC scopes: `event:route.submit`, `event:route.approve`,
+6. [x] Update RBAC scopes: `event:route.submit`, `event:route.approve`,
        `event:publish`.
 7. [ ] Follow-up ADR if Kafka native ingress demanded (revisit Option C).

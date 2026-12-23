@@ -1,6 +1,6 @@
 # ADR-032: One-command install and the `mavio` CLI
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-11-30
 **Deciders:** Platform Architecture, Developer Experience
 **Relates:** ADR-004, ADR-007, ADR-012
@@ -154,6 +154,9 @@ fetching the runtime on demand. B is a good first step but does not deliver
   server over HTTP instead of opening the database directly.
 - **Security:** curl-to-shell is opt-in and verified by checksum; npm
   publishes with provenance.
+
+## Implementation status (2026-12-23)
+The Docker runtime, binaries and `install.sh` shipped. npm publishing is configured but has not succeeded yet. The native runtime is open.
 
 ## Action Items
 1. [x] Server: auto-migrate on boot with advisory lock; `MAVIO_AUTO_MIGRATE`.

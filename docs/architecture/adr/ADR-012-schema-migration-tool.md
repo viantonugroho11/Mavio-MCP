@@ -1,6 +1,6 @@
 # ADR-012: Schema migration & evolution strategy
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-08-03
 **Deciders:** Platform Architecture, Backend Lead
 
@@ -36,6 +36,11 @@ Kysely wins on type safety without runtime cost. RLS support is straightforward 
 - CI runs migrations up + down + up on every PR against a scratch DB.
 - Every breaking DB change follows expand → migrate data → deploy app → contract.
 - Revisit if the team majority prefers Prisma DX and can accept the runtime cost.
+
+## Implementation status (2026-12-23)
+Kysely is the query builder. Schema changes are idempotent statements in
+`packages/registry/src/migrations.ts`, run on boot under an advisory lock (ADR-032),
+not versioned Kysely migrations. The items below are open.
 
 ## Action Items
 - [ ] Migration authoring guide with expand-contract examples.

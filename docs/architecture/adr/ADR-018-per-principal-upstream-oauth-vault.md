@@ -1,6 +1,6 @@
 # ADR-018: Per-principal upstream OAuth token vault + generic token-injection middleware
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-08-05
 **Deciders:** @viantonugroho11, security lead, platform lead
 
@@ -137,22 +137,28 @@ Second risk: **refresh thundering herd** when many tokens expire at similar time
 - If per-request latency budget tightens, cache decrypted access tokens in Redis with short TTL keyed by `(principal, provider)`.
 - If token-exchange usage dominates (Keycloak-heavy shop), consider caching exchanged tokens by (subject, audience) with STS-style short-lived scoping.
 
+## Implementation status (2026-12-23)
+Shipped: vault, providers for PKCE, token exchange and Slack user tokens, consent flow, admin API,
+CLI, console and metrics. The token step is `UpstreamTokenService.resolveForDispatch`, not a middleware.
+Open: a Google Workspace preset, refresh jitter, and a separate security review. Items whose
+audit events were not all confirmed stay unchecked.
+
 ## Action Items
 
-- [ ] Land migration adding `principal_upstream_credentials` table (encrypted access/refresh, expires_at, scopes, provider_id, updated_at).
-- [ ] Add `UpstreamCredentialProvider` interface to `@mavio/sdk`.
+- [x] Land migration adding `principal_upstream_credentials` table (encrypted access/refresh, expires_at, scopes, provider_id, updated_at).
+- [x] Add `UpstreamCredentialProvider` interface to `@mavio/sdk`.
 - [ ] New pkg `@mavio/upstream-auth` with:
-  - [ ] `Vault` (encrypt/decrypt/get/put/revoke).
+  - [x] `Vault` (encrypt/decrypt/get/put/revoke).
   - [ ] `RefreshScheduler` (jittered on-demand refresh).
   - [ ] Built-in providers: `oauth2-authcode-pkce`, `oauth2-token-exchange`, `slack-user`, `google-workspace`.
-- [ ] Wire `UpstreamTokenMiddleware` into `RouterService.callTool` before `dispatchByKind`.
-- [ ] Add `upstreamOAuthProvider` to `ServerDescriptor.metadata` (string — provider id).
-- [ ] Consent flow: `GET /auth/upstream/:providerId/login?return_to=…` → `GET /auth/upstream/:providerId/callback` → store in vault → redirect.
-- [ ] Admin API: `GET /api/rbac/principals/:id/upstream-tokens` (metadata only), `DELETE /api/rbac/principals/:id/upstream-tokens/:providerId` (revoke).
-- [ ] CLI: `mavio upstream list|revoke|reconsent`.
-- [ ] Web console: "Connect Slack" / "Reconnect" chip on each server card requiring OAuth.
-- [ ] Metrics: `mavio_upstream_token_refresh_total{provider,outcome}`, `mavio_upstream_token_denied_total{provider,reason}`.
+- [x] Wire `UpstreamTokenMiddleware` into `RouterService.callTool` before `dispatchByKind`.
+- [x] Add `upstreamOAuthProvider` to `ServerDescriptor.metadata` (string — provider id).
+- [x] Consent flow: `GET /auth/upstream/:providerId/login?return_to=…` → `GET /auth/upstream/:providerId/callback` → store in vault → redirect.
+- [x] Admin API: `GET /api/rbac/principals/:id/upstream-tokens` (metadata only), `DELETE /api/rbac/principals/:id/upstream-tokens/:providerId` (revoke).
+- [x] CLI: `mavio upstream list|revoke|reconsent`.
+- [x] Web console: "Connect Slack" / "Reconnect" chip on each server card requiring OAuth.
+- [x] Metrics: `mavio_upstream_token_refresh_total{provider,outcome}`, `mavio_upstream_token_denied_total{provider,reason}`.
 - [ ] Audit: `upstream.token.issue`, `upstream.token.refresh`, `upstream.token.revoke`, `upstream.token.expired`.
-- [ ] Docs: `docs/UPSTREAM_AUTH.md` walk-through covering Slack user-token, Keycloak token-exchange, KrakenD JWT-forward.
+- [x] Docs: `docs/UPSTREAM_AUTH.md` walk-through covering Slack user-token, Keycloak token-exchange, KrakenD JWT-forward.
 - [ ] Security review before merge: threat model, encryption, refresh loop, revocation propagation.
-- [ ] Follow-up ADR-019: encryption key rotation for the vault (rewrap on rotation, downtime-free).
+- [x] Follow-up ADR-019: encryption key rotation for the vault (rewrap on rotation, downtime-free).

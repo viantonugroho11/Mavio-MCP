@@ -1,6 +1,6 @@
 # ADR-019: Vault key-encryption-key rotation (envelope encryption, downtime-free)
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-08-05
 **Deciders:** @viantonugroho11, security lead, platform lead
 **Relates to:** [[ADR-018]] (per-principal upstream OAuth vault) — this ADR is a prerequisite.
@@ -127,16 +127,21 @@ Second trade: **DEK caching**. Wrapping every DEK on every read for a KMS-backed
 - If per-row DEK proves too costly (unlikely at Mavio's expected write volume) → move to per-tenant DEK.
 - Post-quantum crypto guidance changes → swap AES-GCM for whatever NIST recommends; envelope model unchanged.
 
+## Implementation status (2026-12-23)
+Rotation, retirement, reload across replicas and the runbook shipped. HashiCorp Vault Transit is
+available as a key wrapper; AWS and GCP KMS are not. There is no `NoopKekProvider`. Metrics, audit events
+and the startup guard are only partly in place, so they stay unchecked.
+
 ## Action Items
 
-- [ ] Schema addition in the [[ADR-018]] migration: `key_id text NOT NULL`, `wrapped_dek bytea NOT NULL`.
-- [ ] `KekProvider` interface + `EnvKekProvider` implementation reading `MAVIO_VAULT_KEYRING` (format: `v1:<b64>,v2:<b64>` — first is primary).
-- [ ] `Vault.encrypt(plaintext)` returns `{ keyId, wrappedDek, iv, authTag, ciphertext }`; `Vault.decrypt(row)` reverses.
+- [x] Schema addition in the [[ADR-018]] migration: `key_id text NOT NULL`, `wrapped_dek bytea NOT NULL`.
+- [x] `KekProvider` interface + `EnvKekProvider` implementation reading `MAVIO_VAULT_KEYRING` (format: `v1:<b64>,v2:<b64>` — first is primary).
+- [x] `Vault.encrypt(plaintext)` returns `{ keyId, wrappedDek, iv, authTag, ciphertext }`; `Vault.decrypt(row)` reverses.
 - [ ] `NoopKekProvider` for dev — refuses `NODE_ENV=production`.
-- [ ] Admin endpoints: `POST /api/admin/vault/rotate` (add key), `POST /api/admin/vault/retire` (remove key, gated on empty metric), `GET /api/admin/vault/status` (list active + row counts per key).
-- [ ] Redis channel `mavio:vault:keyring:reload` — hot reload across replicas.
+- [x] Admin endpoints: `POST /api/admin/vault/rotate` (add key), `POST /api/admin/vault/retire` (remove key, gated on empty metric), `GET /api/admin/vault/status` (list active + row counts per key).
+- [x] Redis channel `mavio:vault:keyring:reload` — hot reload across replicas.
 - [ ] Metrics: `mavio_vault_rows_by_key{key_id}`, `mavio_vault_decrypt_fail_total{reason}`, `mavio_vault_wrap_ops_total{op}`.
 - [ ] Audit events: `vault.key.rotate`, `vault.key.retire`, `vault.key.decrypt_fail`.
 - [ ] Startup guard: refuse to boot if `MAVIO_VAULT_KEYRING` unset in production, primary key malformed, or any row references an unknown `key_id`.
-- [ ] Documentation: `docs/UPSTREAM_AUTH.md#key-rotation` — full rotation procedure with runbook.
+- [x] Documentation: `docs/UPSTREAM_AUTH.md#key-rotation` — full rotation procedure with runbook.
 - [ ] Follow-up plugin ADRs (non-blocking): `AwsKmsKekProvider`, `GcpKmsKekProvider`, `VaultTransitKekProvider`.

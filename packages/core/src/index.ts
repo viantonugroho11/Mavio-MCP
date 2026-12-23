@@ -105,6 +105,8 @@ export interface ToolDefinition {
   name: string;
   description?: string;
   inputSchema: Record<string, unknown>;
+  /** What a successful call returns, when the source declares it. Used for drift detection (ADR-020). */
+  outputSchema?: Record<string, unknown>;
   annotations?: ToolAnnotations;
 }
 
@@ -242,7 +244,8 @@ export class CircuitBreaker {
     this.now = opts.now ?? (() => Date.now());
   }
 
-  async execute<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  /** `ignore` marks errors that say nothing about the backend; they leave the state as it was. */
+  async execute<T>(key: string, fn: () => Promise<T>, ignore?: (err: unknown) => boolean): Promise<T> {
     const entry = this.entryFor(key);
     if (entry.state === "open") {
       const elapsed = this.now() - entry.openedAt;
@@ -262,7 +265,11 @@ export class CircuitBreaker {
       this.onSuccess(entry);
       return result;
     } catch (err) {
-      this.onFailure(entry);
+      if (ignore?.(err)) {
+        if (entry.state === "half_open") entry.halfOpenInFlight = Math.max(0, entry.halfOpenInFlight - 1);
+      } else {
+        this.onFailure(entry);
+      }
       throw err;
     }
   }

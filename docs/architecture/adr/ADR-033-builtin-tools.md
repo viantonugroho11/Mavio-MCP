@@ -1,6 +1,6 @@
 # ADR-033: Built-in tools (`mavio-builtin`)
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-12-06
 **Deciders:** Platform Architecture, Security
 **Relates:** ADR-008, ADR-016, ADR-020, ADR-021, ADR-029
@@ -167,6 +167,9 @@ too much risk for the value.
 - **Security:** every tool off by default; `deploy_file` destructive with
   approval; network tools need an allow-list; browser isolated in its own
   container.
+
+## Implementation status (2026-12-23)
+Fetch, files, browser and deploy tools shipped with names and storage that differ from the design; `docs/FEATURES.md` lists the real ones. The browser fetches pages without JavaScript; there is no browser sidecar.
 
 ## Action Items
 1. [x] `packages/builtin` with guards and tests (SSRF, path escape, symlink, size caps).

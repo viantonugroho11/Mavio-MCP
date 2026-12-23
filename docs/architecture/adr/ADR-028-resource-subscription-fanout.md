@@ -46,6 +46,9 @@ varies per principal must be keyed `(uri, principalId)`.
 - Turns REST/SQL backends into "live" MCP resources, which no plain MCP server offers.
 - Delivery to disconnected sessions relies on ADR-024 replay.
 
+## Implementation status (2026-12-23)
+Not started. The router does not handle `resources/subscribe`.
+
 ## Action Items
 1. Implement `resources/subscribe`/`unsubscribe` in the router.
 2. Subscription registry on top of the ADR-027 store.

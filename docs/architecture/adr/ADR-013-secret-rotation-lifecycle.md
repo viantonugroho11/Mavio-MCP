@@ -37,6 +37,9 @@ The push-plus-TTL model is standard; the grace window on rotation preserves in-f
 - Documented SLA: "revocation propagates within 60s (fallback) or under 1s (push-enabled providers)."
 - Revisit if a provider integration cannot support push and users demand tighter SLAs.
 
+## Implementation status (2026-12-23)
+Not started. `secret://` references are read from the environment on every call. Rotation exists only for the credential vault (ADR-019).
+
 ## Action Items
 - [ ] Redis pub/sub channel spec.
 - [ ] Grace-window handling in Router (double-key acceptance).

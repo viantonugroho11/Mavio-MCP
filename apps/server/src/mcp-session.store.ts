@@ -14,6 +14,8 @@ export interface McpSessionRecord {
   bytesOut: number;
   costUnits: number;
   labels: Record<string, string>;
+  /** Fixed on first use, so the tool list keeps its shape for the whole session (ADR-029). */
+  toolSurface?: "flat" | "meta";
 }
 
 export interface McpSessionLimits {
