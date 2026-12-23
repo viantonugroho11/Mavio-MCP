@@ -54,6 +54,7 @@ import { McpSessionStore } from "./mcp-session.store.js";
 import { McpSessionsController } from "./mcp-sessions.controller.js";
 import { InspectorModule } from "./inspector.module.js";
 import { TraceModule } from "./trace.module.js";
+import { RetentionService } from "./retention.service.js";
 import { TraceController } from "./trace.controller.js";
 import { LocalAuthModule } from "./local-auth.module.js";
 import { LocalAuthController } from "./local-auth.controller.js";
@@ -152,6 +153,7 @@ class AppBootstrapService implements OnModuleInit {
       useFactory: (): EventConsumerRegistry => new EventConsumerRegistry(),
     },
     AppBootstrapService,
+    RetentionService,
     // Factory, not a class provider: the constructor takes a plain options
     // object, which Nest would otherwise try to inject as `Object`.
     { provide: McpSessionStore, useFactory: (): McpSessionStore => new McpSessionStore() },

@@ -89,7 +89,7 @@ export class CacheModule implements OnModuleDestroy {
     @Inject(REDIS_NOTIFY_SUB) private readonly notifySub: Redis,
     @Inject(REDIS_PUSH_SUB) private readonly pushSub: Redis,
     @Inject(INVALIDATION_BUS) private readonly bus: InvalidationBus,
-    @Inject(NODE_ID) private readonly nodeId: string,
+    @Inject(NODE_ID) nodeId: string,
   ) {
     console.log(`[cache] node=${nodeId} redis wired`);
   }

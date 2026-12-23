@@ -16,7 +16,7 @@ export default function RunHistoryPage(): React.JSX.Element {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const runs = data ?? [];
+  const runs = useMemo(() => data ?? [], [data]);
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return runs.filter(

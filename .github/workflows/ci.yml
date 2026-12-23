@@ -32,6 +32,10 @@ jobs:
     env:
       MAVIO_DB_URL: postgres://mavio:mavio@localhost:5432/mavio
       MAVIO_REDIS_URL: redis://localhost:6379
+      # Turns on the database, Redis and two-replica tests. The database name
+      # must contain "test": those tests drop its schema.
+      TEST_POSTGRES_URL: postgres://mavio:mavio@localhost:5432/mavio_test
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -42,6 +46,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --prefer-frozen-lockfile
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
+      - run: psql "$MAVIO_DB_URL" -c 'CREATE DATABASE mavio_test'
       - run: pnpm test
+      - run: pnpm --filter @mavio/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @mavio/web test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: apps/web/test-results
+          if-no-files-found: ignore

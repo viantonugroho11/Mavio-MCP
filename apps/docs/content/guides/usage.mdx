@@ -89,14 +89,14 @@ websocat -H "authorization: Bearer $KEY" ws://localhost:4000/mcp/ws
 ```bash
 PRIN=$(curl -s -X POST http://localhost:4000/api/rbac/principals \
   -H "content-type: application/json" -H "authorization: Bearer $KEY" \
-  -d '{"type":"service","name":"ci-runner","workspaceId":"default"}' | jq -r .id)
+  -d '{"id":"ci-runner","type":"service","displayName":"ci-runner","workspaceId":"default"}' | jq -r .id)
 
 KEY_OUT=$(curl -s -X POST http://localhost:4000/api/rbac/principals/$PRIN/keys \
   -H "authorization: Bearer $KEY" | jq -r .apiKey)
 
 curl -X POST http://localhost:4000/api/rbac/assignments \
   -H "content-type: application/json" -H "authorization: Bearer $KEY" \
-  -d "{\"principalId\":\"$PRIN\",\"roleName\":\"invoker\",
+  -d "{\"principalId\":\"$PRIN\",\"roleName\":\"tool.invoker\",
        \"scope\":{\"workspace\":\"default\",\"server\":\"petstore\"}}"
 ```
 

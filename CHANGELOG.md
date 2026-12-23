@@ -4,6 +4,32 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Upgrade notes
+- **Old data is now deleted.** Audit rows older than 90 days and traces older than 7 days are removed,
+  starting about a minute after the first boot. To keep them, set `audit.retentionDays: 0` and
+  `trace.retentionDays: 0` in `mavio.config.yaml` **before upgrading**.
+- **Review role assignments made through the API with a `scope` object.** `scope` was ignored, so those
+  roles apply everywhere. Existing rows are not changed: delete them and assign the role again.
+- Import OpenAPI servers again if their spec has a relative server URL or uses `$ref` for request
+  bodies or parameters.
+
+### Added
+- Hourly retention job for audit rows, traces and expired Space codes and tokens. One replica runs it
+  at a time.
+- Metrics for retention runs, deleted rows and failed trace writes. Failed trace writes are also logged
+  at a limited rate; they used to be dropped silently.
+
+### Fixed
+- `POST /api/rbac/assignments` honors the documented `scope` object.
+- Per-user credentials and upstream OAuth tokens reach the backend again; since 1.13.0 they were looked
+  up but not sent, for every server type. OpenAPI backends also receive configured headers. Traces record the names of these headers, never the values.
+- OpenAPI import resolves relative server URLs, path-level parameters and `$ref` parameters, bodies
+  and schemas.
+- The console shows referenced schemas and uses them for starting arguments in the playground.
+- Stopping one replica no longer deletes the MCP sessions the others are serving, and pushes reach the
+  replica that holds the stream.
+- The configuration docs showed `db:`, which the server rejects; the key is `database:`.
+
 ## [1.13.1] — 2026-12-23
 
 Security release. Upgrade if anyone else can reach your server.

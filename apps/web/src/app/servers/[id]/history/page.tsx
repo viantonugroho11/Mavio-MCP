@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { diffSnapshots, listSnapshots, type CapabilityDiff, type Snapshot } from "@/lib/api";
 import { describeError, useAsync } from "@/lib/use-async";
@@ -17,7 +17,7 @@ export default function CapabilityHistoryPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const list = snaps.data ?? [];
+  const list = useMemo(() => snaps.data ?? [], [snaps.data]);
 
   // Default: compare the previous snapshot (A, before) with the latest (B, after).
   useEffect(() => {

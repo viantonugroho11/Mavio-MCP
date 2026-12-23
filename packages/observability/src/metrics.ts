@@ -22,6 +22,9 @@ export class MavioMetrics {
   readonly streamReplayTotal: Counter<string>;
   readonly streamReplayGapTotal: Counter<string>;
   readonly resultTruncatedTotal: Counter<string>;
+  readonly traceWriteFailures: Counter;
+  readonly retentionDeleted: Counter<"table">;
+  readonly retentionRuns: Counter<"outcome">;
 
   constructor(prefix = "mavio_") {
     this.registry = new Registry();
@@ -117,6 +120,26 @@ export class MavioMetrics {
       name: `${prefix}stream_replay_gap_total`,
       help: "SSE stream replays that encountered a trimmed-event gap (ADR-024)",
       labelNames: ["session"] as const,
+      registers: [this.registry],
+    });
+
+    this.traceWriteFailures = new Counter({
+      name: `${prefix}trace_write_failures_total`,
+      help: "Invocation traces that could not be stored (ADR-020)",
+      registers: [this.registry],
+    });
+
+    this.retentionDeleted = new Counter({
+      name: `${prefix}retention_deleted_total`,
+      help: "Rows deleted by the retention job",
+      labelNames: ["table"] as const,
+      registers: [this.registry],
+    });
+
+    this.retentionRuns = new Counter({
+      name: `${prefix}retention_runs_total`,
+      help: "Retention job runs (skipped = another replica held the lock)",
+      labelNames: ["outcome"] as const,
       registers: [this.registry],
     });
 

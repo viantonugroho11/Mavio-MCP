@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "import"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "eslint/no-control-regex": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-fallback-in-spread": "off"
+  },
+  "ignorePatterns": ["**/dist/**", "**/.next/**", "**/node_modules/**", "graphify-out/**", ".claude/**", "apps/web/repo mandiri/**"],
+  "overrides": [
+    {
+      "files": ["packages/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["@nestjs/*", "express", "next", "next/*", "@mavio/server", "**/apps/**"], "message": "ADR-006: packages must not depend on apps or web frameworks." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["packages/core/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["@nestjs/*", "express", "next", "next/*", "undici", "kysely", "pg", "ioredis", "@mavio/*", "**/apps/**"], "message": "ADR-006: @mavio/core holds domain types only and depends on no adapter or other package." }
+          ]
+        }]
+      }
+    }
+  ]
+}

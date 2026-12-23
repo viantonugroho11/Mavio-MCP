@@ -34,5 +34,5 @@ The plugin ecosystem is a first-class product requirement; that alone forces the
 - Revisit only if we abandon the plugin ecosystem (we won't).
 
 ## Action Items
-- [ ] ESLint rule set for cross-package import restrictions.
+- [x] Lint rules for cross-package import restrictions (`.oxlintrc.json`, run in CI).
 - [ ] Contract-test scaffolding shipped in `@mavio/sdk`.

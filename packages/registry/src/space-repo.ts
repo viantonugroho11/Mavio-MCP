@@ -819,11 +819,6 @@ export class SpaceRepository {
       .execute();
   }
 
-  async purgeExpiredTokens(): Promise<number> {
-    const r = await this.db.deleteFrom("space_tokens").where("expires_at", "<", new Date()).executeTakeFirst();
-    return Number(r.numDeletedRows);
-  }
-
   private async insertToken(
     appId: string,
     grantId: string | null,

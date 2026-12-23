@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { Response } from "express";
 import type { MCPFrame } from "@mavio/core";
-import { type EventStore, type StoredEvent, GAP_EVENT, MemoryEventStore, MemoryStreamableSessionStore, type StreamableSessionStore, parseEventId } from "@mavio/transport";
+import { type EventStore, type StoredEvent, GAP_EVENT, MemoryEventStore, MemoryStreamableSessionStore, type StreamableSessionStore } from "@mavio/transport";
 import type { MavioMetrics } from "@mavio/observability";
 import type { Redis } from "@mavio/cache";
 
@@ -43,10 +43,22 @@ export class StreamableHttpSessionRegistry implements OnModuleInit, OnModuleDest
     this.metrics = m;
   }
 
-  /** Called by AppBootstrapService to wire Redis cross-replica delivery (ADR-027). */
+  /**
+   * Called by AppBootstrapService to wire Redis cross-replica delivery (ADR-027).
+   * Subscribes here rather than in onModuleInit: Nest gives no order between the
+   * hooks of two providers, and this registry's hook can run first.
+   */
   setPubSub(publisher: Redis, subscriber: Redis): void {
     this.publisher = publisher;
     this.pushSubscriber = subscriber;
+    subscriber.on("pmessage", (_pattern: string, channel: string, chunk: string) => {
+      const local = this.localState.get(channel.slice(PUSH_CHANNEL_PREFIX.length));
+      if (!local?.pushStream) return;
+      try { local.pushStream.write(chunk); } catch { local.pushStream = null; }
+    });
+    void subscriber.psubscribe(`${PUSH_CHANNEL_PREFIX}*`).catch((err: Error) => {
+      console.error(`[mcp] cross-replica push is off: ${err.message}`);
+    });
   }
 
   private getOrCreateLocalState(sessionId: string): LocalSessionState {
@@ -208,18 +220,6 @@ export class StreamableHttpSessionRegistry implements OnModuleInit, OnModuleDest
   }
 
   onModuleInit(): void {
-    // Cross-replica push delivery: pattern-subscribe to all push channels
-    if (this.pushSubscriber) {
-      void this.pushSubscriber.psubscribe(`${PUSH_CHANNEL_PREFIX}*`).catch(() => undefined);
-      this.pushSubscriber.on("pmessage", (_pattern: string, channel: string, chunk: string) => {
-        const sessionId = channel.slice(PUSH_CHANNEL_PREFIX.length);
-        const local = this.localState.get(sessionId);
-        if (local?.pushStream) {
-          try { local.pushStream.write(chunk); } catch { local.pushStream = null; }
-        }
-      });
-    }
-
     this.reaper = setInterval(() => {
       void this.reapExpired().catch(() => undefined);
     }, 60 * 60 * 1000);
@@ -231,6 +231,11 @@ export class StreamableHttpSessionRegistry implements OnModuleInit, OnModuleDest
     if (this.pushSubscriber) {
       void this.pushSubscriber.punsubscribe(`${PUSH_CHANNEL_PREFIX}*`).catch(() => undefined);
     }
-    for (const [sid] of this.localState) this.delete(sid);
+    // Close our streams only. The sessions are shared: another replica serves
+    // them next, so deleting them here would end every client's session on deploy.
+    for (const { pushStream } of this.localState.values()) {
+      try { pushStream?.end(); } catch { /* already closed */ }
+    }
+    this.localState.clear();
   }
 }

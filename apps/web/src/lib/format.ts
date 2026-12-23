@@ -45,7 +45,17 @@ export const FAIL_STAGE_LABEL: Record<string, string> = {
 };
 
 /** Best guess at a starting argument object from a JSON Schema; fills required fields only. */
-export function exampleFromSchema(schema: Record<string, unknown>): unknown {
+export function exampleFromSchema(
+  schema: Record<string, unknown>,
+  defs = (schema.$defs ?? {}) as Record<string, Record<string, unknown>>,
+  /** References being expanded, so a recursive schema stops. */
+  open: readonly string[] = [],
+): unknown {
+  if (typeof schema.$ref === "string") {
+    const name = schema.$ref.replace(/^#\/\$defs\//, "");
+    const target = defs[name];
+    return target && !open.includes(name) ? exampleFromSchema(target, defs, [...open, name]) : {};
+  }
   const s = schema as {
     type?: string | string[];
     properties?: Record<string, Record<string, unknown>>;
@@ -63,11 +73,11 @@ export function exampleFromSchema(schema: Record<string, unknown>): unknown {
     const out: Record<string, unknown> = {};
     const req = new Set(s.required ?? []);
     for (const [k, v] of Object.entries(s.properties ?? {})) {
-      if (req.has(k)) out[k] = exampleFromSchema(v);
+      if (req.has(k)) out[k] = exampleFromSchema(v, defs, open);
     }
     return out;
   }
-  if (type === "array") return s.items ? [exampleFromSchema(s.items)] : [];
+  if (type === "array") return s.items ? [exampleFromSchema(s.items, defs, open)] : [];
   if (type === "integer" || type === "number") return 0;
   if (type === "boolean") return false;
   if (type === "string") return "";

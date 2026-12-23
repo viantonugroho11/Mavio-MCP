@@ -24,9 +24,27 @@ pnpm test                                    # turbo across every pkg
 pnpm --filter @mavio/server test             # single pkg
 ```
 
-Type-check without emitting:
+Database, Redis and two-replica tests are skipped unless you point them at a scratch database.
+Its name must contain `test`, because the tests drop its schema:
 
 ```bash
+docker compose exec postgres createdb -U mavio mavio_test
+export TEST_POSTGRES_URL=postgres://mavio:mavio@localhost:5432/mavio_test
+export TEST_REDIS_URL=redis://localhost:6379
+pnpm build && pnpm test
+```
+
+Browser smoke tests use the same two variables and the built server and console:
+
+```bash
+pnpm --filter @mavio/web exec playwright install chromium
+pnpm --filter @mavio/web test:e2e
+```
+
+Lint and type-check:
+
+```bash
+pnpm lint        # oxlint; includes the ADR-006 import boundaries
 pnpm typecheck
 ```
 

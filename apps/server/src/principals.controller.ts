@@ -12,13 +12,18 @@ interface CreatePrincipalBody {
   workspaceId: string;
 }
 
-interface AssignRoleBody {
-  principalId: string;
-  roleName: string;
+interface ScopeBody {
   workspace?: string;
   project?: string;
   server?: string;
   tool?: string;
+}
+
+/** The scope is documented as `scope: {…}`; the console and CLI send it flat. */
+interface AssignRoleBody extends ScopeBody {
+  principalId: string;
+  roleName: string;
+  scope?: ScopeBody;
 }
 
 @Controller("api/rbac")
@@ -59,14 +64,16 @@ export class RbacController {
   @Post("assignments")
   @RequirePermission(Actions.WorkspaceAdmin)
   async assign(@Body() body: AssignRoleBody): Promise<{ ok: true }> {
+    // An ignored `scope` would silently grant the role everywhere.
+    const scope = { ...body, ...body.scope };
     await this.repo.assign({
       principalId: body.principalId,
       roleName: body.roleName,
       scope: {
-        workspace: body.workspace,
-        project: body.project,
-        server: body.server,
-        tool: body.tool,
+        workspace: scope.workspace,
+        project: scope.project,
+        server: scope.server,
+        tool: scope.tool,
       },
     });
     return { ok: true };

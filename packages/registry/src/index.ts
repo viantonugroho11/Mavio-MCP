@@ -21,6 +21,7 @@ export {
   type OidcProvider,
   type OidcProviderInput,
 } from "./oidc-repo.js";
+export { RetentionRepository, type RetentionPolicy, type RetentionResult } from "./retention-repo.js";
 export { PluginRepository, type PluginRecord } from "./plugin-repo.js";
 export {
   ServerAccountRepository,

@@ -10,29 +10,32 @@ Two sources of truth:
 Minimum:
 
 ```yaml
-db:
+version: 1
+mavio: {}
+database:
   url: postgres://mavio:mavio@localhost:5432/mavio
-
 cache:
   url: redis://localhost:6379
-
-router:
-  circuitBreaker:
-    failureThreshold: 5
-    resetMs: 30000
-    halfOpenMaxCalls: 1
+auth: {}
 ```
 
 Optional keys:
 
 ```yaml
 router:
-  # Passed through to CapabilityCache; overrides default 300s TTL.
-  capabilityTtlSeconds: 300
+  circuitBreaker:
+    failureThreshold: 5
+    resetMs: 30000
+    halfOpenMaxCalls: 1
 
-logging:
-  level: info                 # error | warn | info | debug
+audit:
+  retentionDays: 90             # audit log; 0 keeps everything
+trace:
+  retentionDays: 7              # tool-call traces; 0 keeps everything
 ```
+
+The server deletes older audit rows and traces every hour, along with Space codes and tokens that
+expired more than a day ago. With several replicas, one runs the job at a time.
 
 ## Environment variables
 

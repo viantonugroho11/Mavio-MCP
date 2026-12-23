@@ -43,6 +43,12 @@ to start, because a deployment that signs in through OIDC or a proxy does not ne
 | 2.4 | `apps/web`, `apps/cli`, `plugin`, `config` and all five importers have no tests | Start with importers (parsing plus one real call each) and config. Then Playwright smoke tests: login, import, invoke, connect account |
 | 2.5 | Cross-replica sessions have no failover test (ADR-027 item 3) | Two-replica test with one killed mid-call |
 
+**Update 2026-12-23:** implemented on branch `feat/reliability-phase2`. `apps/cli` and `plugin` still
+have no tests. The new tests exposed defects that were fixed along the way: OpenAPI specs with a
+relative server URL or `$ref` bodies, per-user credentials never reaching the backend, and `scope`
+being ignored on role assignments. Still open: a role scoped to a workspace is refused by every admin
+endpoint that names no resource, and `SIGTERM` drops calls in flight.
+
 ## Phase 3: finish what is started
 
 1. **Mavio Space (ADR-030, ADR-034).** Record the app ID in `tool.invoke` audit rows and metrics; today a call made by an app looks like a direct call by the user. Then a security review, `docs/SPACE.md`, OpenAPI generation, and a client SDK.

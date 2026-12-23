@@ -343,7 +343,7 @@ export class ImportsController {
     if (kind === "openapi") {
       const b = body as ImportOpenApiBody;
       const doc = await loadOpenApi({ url: b.url, path: b.path });
-      const bp = buildBlueprint(doc, b.baseUrl);
+      const bp = buildBlueprint(doc, b.baseUrl, b.url);
       return {
         serverName: bp.serverName,
         serverVersion: bp.serverVersion,

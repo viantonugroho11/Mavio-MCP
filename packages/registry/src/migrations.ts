@@ -319,6 +319,12 @@ async function applyAll(db: Kysely<any>): Promise<void> {
       ON invocation_traces (server_id, tool_name, timestamp DESC);
   `.execute(db);
 
+  // The retention job deletes by age alone.
+  await sql`
+    CREATE INDEX IF NOT EXISTS invocation_traces_timestamp_idx
+      ON invocation_traces (timestamp);
+  `.execute(db);
+
   await sql`
     CREATE INDEX IF NOT EXISTS invocation_traces_fail_stage_idx
       ON invocation_traces (fail_stage, timestamp DESC)

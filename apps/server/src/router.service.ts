@@ -1,9 +1,9 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
-import type { MCPFrame, Principal, ServerCapabilities, ServerDescriptor, ToolDefinition } from "@mavio/core";
+import type { MCPFrame, Principal, ServerCapabilities, ServerDescriptor, ToolDefinition, TransportDescriptor } from "@mavio/core";
 import { McpSessionStore } from "./mcp-session.store.js";
-import { CircuitBreaker, CircuitOpenError, NotFoundError } from "@mavio/core";
+import { bearerHeaderFromAuth, CircuitBreaker, CircuitOpenError, NotFoundError } from "@mavio/core";
 import { Actions, spaceContextOf, spaceEffectAllows, spaceScopeAllows, type PolicyEngine } from "@mavio/rbac";
-import { Registry, TraceRepository } from "@mavio/registry";
+import { REDACTED, Registry, TraceRepository } from "@mavio/registry";
 import type { FailStage, HopRecord, ServerAccount } from "@mavio/registry";
 import { parseToolName, withAccountOverrides } from "./qualified-name.js";
 
@@ -45,6 +45,7 @@ import { request } from "undici";
 import { callBuiltinTool, type BuiltinToolsConfig } from "@mavio/builtin";
 import { REGISTRY, TRANSPORT_MANAGER } from "./registry.module.js";
 import { TRACE_REPO } from "./trace.module.js";
+import { TraceFailureReporter } from "./trace-failure-reporter.js";
 import {
   CAPABILITY_CACHE,
   INVALIDATION_BUS,
@@ -87,6 +88,8 @@ export class RouterService implements OnModuleInit {
   private readonly builtinTools: BuiltinToolsConfig;
   private searchIndex: { builtAt: number; index: Promise<ToolSearchIndex> } | null = null;
 
+  private readonly traceFailures: TraceFailureReporter;
+
   constructor(
     @Inject(REGISTRY) private readonly registry: Registry,
     @Inject(TRANSPORT_MANAGER) private readonly transports: TransportManager,
@@ -105,6 +108,7 @@ export class RouterService implements OnModuleInit {
     @Inject(TRACE_REPO) private readonly traces: TraceRepository,
     private readonly mcpSessions: McpSessionStore,
   ) {
+    this.traceFailures = new TraceFailureReporter(metrics);
     this.breaker = new CircuitBreaker(config.router.circuitBreaker ?? {});
     this.limiter = new RateLimiter(redis);
     this.maxResultChars = config.router.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
@@ -445,7 +449,7 @@ export class RouterService implements OnModuleInit {
     // Breaker and rate-limit state are per account so one account's failures
     // or traffic never throttle another account on the same server.
     const accountKey = `${serverId}@${account.id}`;
-    const effective = withAccountOverrides(descriptor, account.transportOverrides);
+    let effective = withAccountOverrides(descriptor, account.transportOverrides);
 
     const decision = await this.authorizeTool(principal, descriptor, toolName);
     if (!decision.allowed) return errorFrame(frame.id, -32003, `authz denied: ${decision.reason}`);
@@ -514,9 +518,10 @@ export class RouterService implements OnModuleInit {
       };
     }
     if (upstream.kind === "ready") {
-      descriptor = applyInjection(descriptor, upstream.injection);
+      effective = applyInjection(effective, upstream.injection);
     }
 
+    const target = effective;
     const started = process.hrtime.bigint();
     let outcome: "ok" | "error" | "circuit_open" = "ok";
     let capturedDispatch: DispatchResult | null = null;
@@ -528,7 +533,7 @@ export class RouterService implements OnModuleInit {
         `mavio.router.call ${serverId}.${toolName}`,
         () =>
           this.breaker.execute(accountKey, () =>
-            this.dispatchByKind(effective, toolName, schema, args),
+            this.dispatchByKind(target, toolName, schema, args),
           ),
         {
           kind: SpanKind.SERVER,
@@ -628,7 +633,7 @@ export class RouterService implements OnModuleInit {
             nodeId: process.env.MAVIO_NODE_ID ?? null,
             latencyMs,
           })
-          .catch(() => undefined);
+          .catch((err: unknown) => this.traceFailures.record(err));
       }
     }
   }
@@ -657,7 +662,7 @@ export class RouterService implements OnModuleInit {
       return callBuiltinTool(this.builtinTools, toolName, args);
     }
     if (descriptor.transport.type === "http" && httpMeta) {
-      return this.dispatchOpenApi(descriptor.transport.baseUrl, httpMeta, args);
+      return this.dispatchOpenApi(descriptor.transport, httpMeta, args);
     }
     if (descriptor.transport.type === "sql" && sqlMeta) {
       const result = await this.sql.dispatch(descriptor.id, descriptor.transport, sqlMeta, args);
@@ -683,7 +688,7 @@ export class RouterService implements OnModuleInit {
   }
 
   private async dispatchOpenApi(
-    baseUrl: string,
+    transport: Extract<TransportDescriptor, { type: "http" }>,
     meta: { method: string; path: string },
     args: Record<string, unknown>,
   ): Promise<DispatchResult> {
@@ -699,8 +704,14 @@ export class RouterService implements OnModuleInit {
         query.append(k, String(v));
       }
     }
-    const url = `${baseUrl.replace(/\/$/, "")}${path}${query.toString() ? `?${query}` : ""}`;
-    const headers: Record<string, string> = body !== undefined ? { "content-type": "application/json" } : {};
+    const url = `${transport.baseUrl.replace(/\/$/, "")}${path}${query.toString() ? `?${query}` : ""}`;
+    const contentType: Record<string, string> = body !== undefined ? { "content-type": "application/json" } : {};
+    // Admin-set headers and the caller's own credential.
+    // Lower-cased so "Authorization" and "authorization" cannot both be sent.
+    const configured = Object.fromEntries(
+      Object.entries({ ...transport.headers, ...bearerHeaderFromAuth(transport.auth) }).map(([k, v]) => [k.toLowerCase(), v]),
+    );
+    const headers = { ...contentType, ...configured };
     const res = await request(url, {
       method: meta.method as "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
       headers: injectTraceHeaders(headers),
@@ -711,7 +722,13 @@ export class RouterService implements OnModuleInit {
     return {
       result: parsed,
       isError: res.statusCode >= 400,
-      backendRequest: { method: meta.method, url, headers, body },
+      // Any configured header can hold a secret under any name: record names only.
+      backendRequest: {
+        method: meta.method,
+        url,
+        headers: { ...contentType, ...Object.fromEntries(Object.keys(configured).map((k) => [k, REDACTED])) },
+        body,
+      },
       backendResponse: { status: res.statusCode, headers: Object.fromEntries(Object.entries(res.headers ?? {})), body: parsed },
     };
   }
