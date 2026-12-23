@@ -4,6 +4,8 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-23
+
 ### Upgrade notes
 - **Stdio servers no longer see Mavio's environment.** They used to receive all of it, including the admin key and vault keys. Put what a server needs
   in its `env`, or list variable names in `MAVIO_STDIO_INHERIT_ENV`.
