@@ -36,6 +36,9 @@ RLS enforced at the DB level catches app-layer bugs (missing filters) — this i
 - Query plans reviewed to ensure `workspace_id` is a leading key on hot tables.
 - Revisit if a single tenant exceeds 10% of total data volume or QPS.
 
+## Implementation status (2026-12-23)
+Not started. Tables carry `workspace_id`, but there is no row-level security.
+
 ## Action Items
 - [ ] Postgres RLS policy generator.
 - [ ] Repository base with workspace scope injection.

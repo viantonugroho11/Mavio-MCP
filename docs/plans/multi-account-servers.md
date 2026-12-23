@@ -1,7 +1,7 @@
 # Plan: multiple child accounts per MCP server
 
 Base: `main` @ `491017e` (after PR #42, per-user credentials).
-Status: phases 1-4 implemented (backend + accounts API). Phase 5 (UI), phase 6 (docs/CHANGELOG) and integration tests for breaker/rate-limit isolation still open.
+Status: done, all six phases. Section 1 describes the code before this work. Tests for breaker and rate-limit isolation: `apps/server/src/router-accounts.test.ts`. UI: `apps/web/src/components/server-accounts.tsx`.
 
 ## 1. Current state (verified in code on main)
 

@@ -36,6 +36,7 @@ interface OpenApiOperation {
   description?: string;
   parameters?: Array<OpenApiParameter | Reference>;
   requestBody?: OpenApiRequestBody | Reference;
+  responses?: Record<string, OpenApiRequestBody | Reference>;
 }
 
 interface OpenApiRequestBody {
@@ -174,8 +175,10 @@ function operationToTool(
     properties["body"] = localizeRefs(doc, bodySchema, defs);
     required.push("body");
   }
+  const outputSchema = successSchema(doc, op);
   return {
     name,
+    ...(outputSchema ? { outputSchema } : {}),
     description: op.summary ?? op.description ?? `${method} ${path}`,
     inputSchema: {
       type: "object",
@@ -186,6 +189,34 @@ function operationToTool(
       "x-mavio-http": { method, path },
     },
   };
+}
+
+/** Schema of the first declared 2xx JSON response, tagged with the status it applies to. */
+function successSchema(doc: OpenApiDoc, op: OpenApiOperation): Record<string, unknown> | undefined {
+  const statuses = Object.keys(op.responses ?? {})
+    .filter((s) => /^2(\d\d|XX)$/i.test(s))
+    .sort();
+  for (const status of statuses) {
+    const content = resolveOrSkip(() => deref<OpenApiRequestBody>(doc, op.responses![status]!))?.content ?? {};
+    const json = Object.keys(content).find((t) => /^application\/([\w.-]+\+)?json\b/i.test(t));
+    const schema = json ? content[json]?.schema : undefined;
+    if (!schema || typeof schema !== "object") continue;
+    const defs: Record<string, unknown> = {};
+    const local = resolveOrSkip(() => localizeRefs(doc, schema, defs) as Record<string, unknown>);
+    if (!local) continue;
+    return { ...local, ...(Object.keys(defs).length > 0 ? { $defs: defs } : {}), "x-mavio-status": status.toUpperCase() };
+  }
+  return undefined;
+}
+
+/** Responses only feed drift detection, so a broken reference there must not fail the import. */
+function resolveOrSkip<T>(fn: () => T): T | undefined {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof MavioError && err.code === "IMPORT_BAD_REF") return undefined;
+    throw err;
+  }
 }
 
 function sanitizePath(path: string): string {

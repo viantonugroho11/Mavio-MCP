@@ -251,3 +251,60 @@ curl -s "http://localhost:4000/api/audit?action=tool.invoke&outcome=error&limit=
 ---
 
 Continue with **[CONFIGURATION.md](CONFIGURATION.md)** for every knob, or **[API.md](API.md)** for the full HTTP contract.
+
+---
+
+## Large tool catalogs (meta mode)
+
+Set `router.toolSurface: meta` (or `auto`) in `mavio.config.yaml`. Clients then see four tools:
+
+| Tool | Use |
+|---|---|
+| `mavio_list_servers` | See which servers are available and connected. |
+| `mavio_search_tools` | Find tools by what they do. |
+| `mavio_get_tool_schema` | Read one tool's arguments. |
+| `mavio_execute_tools` | Run one or more tools. |
+
+**Batch.** Up to 16 calls, 8 at a time. Results come back in the order you sent them, and one failure does not stop the others:
+
+```json
+{ "executions": [
+  { "tool": "petstore.getPetById", "args": { "petId": 1 } },
+  { "tool": "petstore.getPetById", "args": { "petId": 2 } }
+] }
+```
+
+**Compose.** Up to 8 steps in order. A later step can use an earlier result, and only `return` comes back:
+
+```json
+{ "compose": true,
+  "executions": [
+    { "ref_id": "found", "tool": "petstore.findPetsByStatus", "args": { "status": "sold" } },
+    { "ref_id": "pet", "tool": "petstore.getPetById", "args": { "petId": "{{step:found.0.id}}" } }
+  ],
+  "return": { "name": "{{step:pet.name}}" } }
+```
+
+Things to know:
+
+- **Failures arrive as normal results.** The MCP call succeeds even when a tool inside it fails. Look for an `error` field.
+- Compose stops at the first failure and lists the finished steps in `completed`. Those steps are **not undone**.
+- Every step is checked, limited and audited like a direct call. Per-server and session limits count each step; the global request limit counts the outer call once.
+- A client that asks for approval per tool sees only `mavio_execute_tools`. Use `flat` if people must approve each tool.
+
+---
+
+## Find out why a tool fails
+
+Failed calls are stored as traces. Open **Traces** in the console; the fail stage tells you where to look:
+
+| Stage | Meaning |
+|---|---|
+| `transform_request` | The arguments did not fit. The backend was not contacted. |
+| `backend` | The backend refused the call or could not be reached. |
+| `transform_response` | The backend's answer could not be read, for example HTML sent as JSON. |
+| `schema_validate` | The call worked, but the answer no longer matches the imported schema. |
+
+The last one is counted in `mavio_schema_drift_total` for every OpenAPI and MCP tool that has an output schema. To also store those
+calls, set `metadata.trace.enabled: true` on the server. **This stores response bodies of successful calls.** If the backend changed on
+purpose, import the server again.

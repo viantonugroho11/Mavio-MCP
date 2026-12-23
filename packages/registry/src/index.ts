@@ -61,6 +61,8 @@ export {
   type SpaceVisibility,
   SpaceScopeError,
   validateRequestedScopes,
+  effectiveAppScopes,
+  hostedSpaceContext,
   canViewApp,
   hashSpaceSecret,
   SPACE_SECRET_PREFIX,

@@ -94,15 +94,16 @@ MAVIO_EXTERNAL_REGISTRY_INTERVAL_MS=30000
 - **Tool result cap.** `router.maxResultChars` truncates oversized tool text (ADR-029 item 1).
 - **Effect labels.** Tools tagged read / write / destructive (ADR-029 item 2).
 - **Ranked tool search.** Search index over tools (ADR-029 item 3).
-- **Discovery meta-tools.** Tools that let an MCP client find tools on the server (ADR-029 item 4).
+- **Meta-tools (ADR-029).** `mavio_list_servers`, `mavio_search_tools`, `mavio_get_tool_schema`, and `mavio_execute_tools` for batches and chains. `router.toolSurface: meta` lists only these four; see [USAGE](USAGE.md#large-tool-catalogs-meta-mode).
 
 ## Mavio Space — REST for apps
 
-Regular apps (not AI agents) call MCP tools over REST on behalf of a user (ADR-030 items 1–4, 7). Off by default: `MAVIO_SPACE_ENABLED=true`.
+Regular apps (not AI agents) call MCP tools over REST on behalf of a user (ADR-030). Off by default: `MAVIO_SPACE_ENABLED=true`. Guide: [SPACE](SPACE.md).
 
 - Apps, grants and tokens (`space_apps`, `space_grants`, `space_tokens`, …). Opaque tokens: `mst_` access, `mss_` client secret.
 - OAuth: authorize, token and revoke endpoints.
-- REST tool gateway at `/space/v1`.
+- REST tool gateway at `/space/v1`, with OpenAPI 3.1 at `/space/v1/openapi.json` and a TypeScript client (`@mavio/sdk/space`).
+- Audit rows and a metric that name the app.
 - Space admin UI in the console.
 
 ## Auth
@@ -159,6 +160,9 @@ Remote engines fail closed with a 2s default `AbortController` timeout.
   - `mavio_rate_limit_denied_total{server,scope}`
   - `mavio_upstream_errors_total{server,kind}`
   - `mavio_importer_runs_total{kind,outcome}`
+  - `mavio_schema_drift_total{server,tool}`
+  - `mavio_meta_search_total`, `mavio_meta_execute_steps_total{mode}`
+  - `mavio_space_invocations_total{app,outcome}`
   - `mavio_trace_write_failures_total`
   - `mavio_retention_runs_total{outcome}`, `mavio_retention_deleted_total{table}`
 - **OpenTelemetry**: NodeSDK + BatchSpanProcessor + OTLP HTTP exporter, gated on `OTEL_EXPORTER_OTLP_ENDPOINT` (or console via `MAVIO_OTEL_DEBUG=1`). `RouterService.callTool` and OpenAPI/GraphQL dispatchers create spans; W3C traceparent injected into upstream HTTP.

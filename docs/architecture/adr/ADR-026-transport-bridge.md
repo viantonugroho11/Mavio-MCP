@@ -49,6 +49,9 @@ otherwise, with an idle reaper.
   configured commands; never client-supplied; sandbox recommended.
 - The marketplace (Phase 4f) can list stdio servers installable "as HTTP".
 
+## Implementation status (2026-12-23)
+Not started. `import-mcp` can already use stdio upstreams; the bridge command and process pool are open.
+
 ## Action Items
 1. Audit import-mcp upstream adapters; fill the stdio pool + lifecycle gaps.
 2. `mavio bridge` CLI command.

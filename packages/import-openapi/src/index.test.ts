@@ -37,6 +37,27 @@ const tool = (bp: ReturnType<typeof buildBlueprint>, name: string) => {
   return t.inputSchema as Record<string, any>;
 };
 
+describe("output schemas", () => {
+  const withResponses = (responses: Record<string, unknown>) =>
+    buildBlueprint({ ...doc, paths: { "/p": { get: { operationId: "op", responses } } } } as never, "https://x.test").tools[0]!.outputSchema;
+
+  it("takes the first 2xx JSON schema with its definitions", () => {
+    const schema = withResponses({
+      default: { description: "error" },
+      "201": { content: { "application/problem+json; charset=utf-8": { schema: { $ref: "#/components/schemas/Pet" } } } },
+      "200": { content: { "text/plain": { schema: { type: "string" } } } },
+    });
+    expect(schema).toMatchObject({ $ref: "#/$defs/Pet", "x-mavio-status": "201" });
+    expect(Object.keys(schema!.$defs as object).sort()).toEqual(["Owner", "Pet"]);
+  });
+
+  it("imports the tool anyway when the response is missing or broken", () => {
+    expect(withResponses({ "204": {} })).toBeUndefined();
+    expect(withResponses({ "200": { $ref: "#/components/responses/Gone" } })).toBeUndefined();
+    expect(withResponses({ "200": { content: { "application/json": { schema: { $ref: "#/components/schemas/Gone" } } } } })).toBeUndefined();
+  });
+});
+
 describe("buildBlueprint", () => {
   it("reads title, version, and names tools without an operationId", () => {
     const bp = buildBlueprint(doc, undefined, "https://pets.test/openapi.json");

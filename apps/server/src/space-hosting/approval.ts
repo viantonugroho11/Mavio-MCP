@@ -23,6 +23,21 @@ export function defaultMode(effect: ToolEffect): ApprovalMode {
   return effect === "write" ? "auto" : "ask";
 }
 
+/**
+ * The stored mode that applies to this viewer. "Always allow" on a destructive
+ * tool is the owner accepting the risk for their own account: it never lets the
+ * page run destructive tools with another viewer's rights without asking.
+ * A delegated Space runs as the owner, so there the owner's setting is the policy.
+ */
+export function modeForViewer(input: {
+  effect: ToolEffect;
+  storedMode: ApprovalMode | undefined;
+  runsAsOwner: boolean;
+}): ApprovalMode | undefined {
+  if (input.effect === "destructive" && input.storedMode === "auto" && !input.runsAsOwner) return "ask";
+  return input.storedMode;
+}
+
 export type CallDecision =
   | { outcome: "allow" }
   | { outcome: "confirm" };

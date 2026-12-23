@@ -231,6 +231,8 @@ const BuiltinConfig = z.object({
 /** Days to keep rows; 0 keeps them forever. */
 const RetentionDays = (days: number) => z.number().int().min(0).default(days);
 
+const ToolSurface = z.enum(["flat", "meta", "auto"]);
+
 export const MavioConfigSchema = z.object({
   version: z.literal(1),
   mavio: z.object({
@@ -259,6 +261,15 @@ export const MavioConfigSchema = z.object({
     .object({
       endpoint: z.string().default("/mcp"),
       maxResultChars: z.number().int().positive().default(60_000),
+      /**
+       * What `tools/list` returns (ADR-029): every tool, the four `mavio_*`
+       * meta-tools, or meta-tools only for callers who can use more than
+       * `metaThreshold` tools.
+       */
+      toolSurface: ToolSurface.default("flat"),
+      metaThreshold: z.number().int().positive().default(64),
+      /** Overrides `toolSurface` for single principals, by principal id. */
+      toolSurfaceByPrincipal: z.record(z.string(), ToolSurface).optional(),
       rateLimit: z
         .object({ rpm: z.number(), burst: z.number() })
         .optional(),
@@ -278,6 +289,7 @@ export const MavioConfigSchema = z.object({
   trace: z.object({ retentionDays: RetentionDays(7) }).prefault({}),
 });
 
+export type ToolSurfaceMode = z.infer<typeof ToolSurface>;
 export type MavioConfig = z.infer<typeof MavioConfigSchema>;
 export type ServerConfigEntry = z.infer<typeof ServerConfig>;
 export type OidcConfigEntry = z.infer<typeof OidcConfig>;

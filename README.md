@@ -57,7 +57,7 @@ Mavio is an **MCP gateway**, not an agent framework, LLM orchestrator or workflo
 - Importers for OpenAPI v3, Postgres, GraphQL and existing MCP servers (stdio, HTTP, SSE). Imports wait for admin approval before they are routable.
 - Downstream transports: MCP Streamable HTTP with resumable streams (`Last-Event-ID`), SSE and WebSocket.
 - Capability cache, circuit breaker, per-server rate limits, result size cap, and `read` / `write` / `destructive` labels on every tool.
-- Tool discovery meta-tools: `mavio_list_servers`, `mavio_search_tools`, `mavio_get_tool_schema`.
+- Meta-tools to find tools and run them in batches or chains. Clients can load four tools instead of hundreds (`router.toolSurface`).
 
 **Identity and access**
 - API keys, local users, OIDC (Google, Okta, Keycloak, …), trusted-proxy SAML headers and native mTLS.
@@ -164,10 +164,10 @@ curl -s -X POST "http://localhost:4000/space/v1/tools/petstore.getPetById:invoke
   -H "authorization: Bearer $MAVIO_SPACE_TOKEN" \
   -H "content-type: application/json" \
   -H "idempotency-key: $(uuidgen)" \
-  -d '{"arguments":{"petId":1}}'
+  -d '{"petId":1}'
 ```
 
-The design is in [ADR-030](docs/architecture/adr/ADR-030-mavio-space.md).
+Full guide, with a TypeScript client: [docs/SPACE.md](docs/SPACE.md).
 
 ## Sign-in modes
 
@@ -206,6 +206,7 @@ The rules are in [ADR-031](docs/architecture/adr/ADR-031-domain-restricted-oidc.
 | [USAGE](docs/USAGE.md) | Import, route, invoke, observe |
 | [CONFIGURATION](docs/CONFIGURATION.md) | `mavio.config.yaml` and every environment variable |
 | [API](docs/API.md) | MCP endpoint, admin API, Space API |
+| [SPACE](docs/SPACE.md) | Calling tools from regular apps: OAuth, REST, TypeScript client |
 | [CLI](docs/CLI.md) | `mavio` command reference |
 | [DEPLOYMENT](docs/DEPLOYMENT.md) | Sizing, HA topology, Helm values |
 | [UPSTREAM_AUTH](docs/UPSTREAM_AUTH.md) | Per-user upstream OAuth vault |

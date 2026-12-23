@@ -1,6 +1,6 @@
 # ADR-029: Meta-tool surface — search, schema, execute instead of a flat tool list
 
-**Status:** Proposed
+**Status:** Accepted (implemented)
 **Date:** 2026-11-16
 **Deciders:** Platform Architecture, DevEx, Security
 **Depends on:** ADR-017 · **Relates:** ADR-018, ADR-020, ADR-025
@@ -168,7 +168,16 @@ need the per-server override from day one.
    the same `TOOL_NOT_FOUND` as a missing one. `connected` comes from
    `UpstreamTokenService.connectionStatus()`, which never mints or refreshes.
 5. `mavio_execute_tools` batch mode on top of `callTool`.
+   **Done** — `apps/server/src/meta-tools/execute.ts`. Every step passes the same RBAC,
+   rate limit, breaker, session and audit path as a direct call. Meta-tools cannot be nested.
 6. Compose mode: `{{step:…}}` resolver, `BAD_REF`, `return` template, per-step
    session accounting.
+   **Done** — `apps/server/src/meta-tools/compose.ts`. References are checked before the first
+   step runs, and text returned by a tool is never read as a reference.
 7. `router.toolSurface` config + per-principal override + session pinning.
+   **Done** — `toolSurface`, `metaThreshold`, `toolSurfaceByPrincipal`. The choice is pinned in the memory of one
+   replica. After a failover it is computed again, so `auto` near the threshold can change.
 8. Policy input `tool.effect`, Inspector compose view, metrics, client docs.
+   **Done**, except the compose view. OPA and Cedar receive the effect as `resource.effect`. Steps share
+   `metaRunId` in audit rows and traces, and a parent span in OpenTelemetry; the console does not group them
+   yet. Client guide: `docs/USAGE.md`.

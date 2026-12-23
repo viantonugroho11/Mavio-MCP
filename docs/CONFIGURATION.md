@@ -23,6 +23,10 @@ Optional keys:
 
 ```yaml
 router:
+  toolSurface: flat             # flat | meta | auto, see below
+  metaThreshold: 64             # auto: use meta above this many visible tools
+  toolSurfaceByPrincipal:       # overrides toolSurface by principal id
+    ci-runner: meta
   circuitBreaker:
     failureThreshold: 5
     resetMs: 30000
@@ -33,6 +37,10 @@ audit:
 trace:
   retentionDays: 7              # tool-call traces; 0 keeps everything
 ```
+
+`toolSurface` sets what `tools/list` returns. `flat` lists every tool. `meta` lists four `mavio_*` tools that search for and run
+the others, which keeps large catalogs out of the client's context. `auto` picks `meta` for callers who can use
+more than `metaThreshold` tools. The choice stays the same for a whole session. Calling a tool by name works in every mode.
 
 The server deletes older audit rows and traces every hour, along with Space codes and tokens that
 expired more than a day ago. With several replicas, one runs the job at a time.
@@ -48,6 +56,10 @@ expired more than a day ago. With several replicas, one runs the job at a time.
 | `MAVIO_ADMIN_API_KEY` | *unset* | Bearer token with full access to `/api/*` and `/mcp`. Unset = no admin key; other sign-in methods still work. **Set in production.** |
 | `MAVIO_DEV_OPEN` | *unset* | Local development only. `1` gives requests without a credential full access and binds to `127.0.0.1`. Ignored when `MAVIO_ADMIN_API_KEY` is set. |
 | `MAVIO_REGION` | *unset* | Region name; scopes Redis cache keys and filters router server list. |
+
+### Mavio Space
+
+See [SPACE.md](SPACE.md) for `MAVIO_SPACE_*`.
 
 ### Registry — external discovery
 

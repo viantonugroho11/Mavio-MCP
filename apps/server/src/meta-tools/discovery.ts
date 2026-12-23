@@ -1,5 +1,5 @@
 import type { ServerCapabilities, ServerDescriptor, ToolDefinition } from "@mavio/core";
-import { annotationsForEffect, resolveToolEffect } from "../tool-effect.js";
+import { annotationsForEffect, resolveToolEffect, type ToolEffect } from "../tool-effect.js";
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, type SearchHit, type SearchOptions } from "./search.js";
 
 /** Everything a discovery meta-tool needs, already bound to the calling principal. */
@@ -9,7 +9,7 @@ export interface DiscoveryDeps {
   /** Child accounts of a server. Optional so callers without accounts still work. */
   listAccounts?(serverId: string): Promise<Array<{ id: string; label: string; isDefault: boolean; enabled: boolean }>>;
   loadCapabilities(serverId: string): Promise<ServerCapabilities | null>;
-  canInvoke(descriptor: ServerDescriptor, toolName: string): Promise<boolean>;
+  canInvoke(descriptor: ServerDescriptor, toolName: string, effect: ToolEffect): Promise<boolean>;
   isConnected(descriptor: ServerDescriptor): Promise<{ connected: boolean; providerId: string | null }>;
   search(query: string, options: SearchOptions): Promise<SearchHit[]>;
 }
@@ -79,7 +79,7 @@ export async function listServers(deps: DiscoveryDeps, args: Record<string, unkn
     const caps = await deps.loadCapabilities(s.id);
     let visible = false;
     for (const t of caps?.tools ?? []) {
-      if (await deps.canInvoke(s, t.name)) {
+      if (await deps.canInvoke(s, t.name, resolveToolEffect(t, s.metadata))) {
         visible = true;
         break;
       }
@@ -129,7 +129,7 @@ export async function searchTools(deps: DiscoveryDeps, args: Record<string, unkn
     const descriptor = byId.get(hit.server);
     if (!descriptor) continue;
     const bare = hit.name.slice(hit.server.length + 1);
-    if (!(await deps.canInvoke(descriptor, bare))) continue;
+    if (!(await deps.canInvoke(descriptor, bare, hit.effect))) continue;
     tools.push({
       name: hit.name,
       description: hit.description,
@@ -168,13 +168,15 @@ export async function getToolSchema(deps: DiscoveryDeps, args: Record<string, un
   const def: ToolDefinition | undefined = caps?.tools?.find((t) => t.name === toolName);
   // A forbidden tool is reported exactly like a missing one, so search and
   // schema never reveal what the caller cannot call.
-  if (!def || !(await deps.canInvoke(descriptor, toolName))) return notFound;
-
+  if (!def) return notFound;
   const effect = resolveToolEffect(def, descriptor.metadata);
+  if (!(await deps.canInvoke(descriptor, toolName, effect))) return notFound;
+
   return {
     name: tool,
     description: def.description ?? "",
     schema: publicSchema(def.inputSchema ?? {}),
+    ...(def.outputSchema ? { outputSchema: publicSchema(def.outputSchema) } : {}),
     effect,
     annotations: annotationsForEffect(effect, def.annotations),
   };

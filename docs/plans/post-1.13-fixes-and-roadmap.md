@@ -51,6 +51,9 @@ endpoint that names no resource, and `SIGTERM` drops calls in flight.
 
 ## Phase 3: finish what is started
 
+Status: implemented for the next release. Still open: a console page for hosted Spaces, asking viewers again when a hosted Space
+gains rights, `mavio trace` CLI commands, and grouping composed calls in the Inspector.
+
 1. **Mavio Space (ADR-030, ADR-034).** Record the app ID in `tool.invoke` audit rows and metrics; today a call made by an app looks like a direct call by the user. Then a security review, `docs/SPACE.md`, OpenAPI generation, and a client SDK.
 2. **Meta-tool surface (ADR-029 items 5 to 8).** Batch and compose execution, then `router.toolSurface` so clients load a few meta-tools instead of every schema.
 3. **Trace Inspector (ADR-020).** Capture, UI and replay exist. Missing: schema drift (`schemaDiff` is always `null`) and accurate fail stages (only `backend` and `transform_response` are ever set).

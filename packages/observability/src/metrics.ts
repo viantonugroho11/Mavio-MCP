@@ -22,6 +22,10 @@ export class MavioMetrics {
   readonly streamReplayTotal: Counter<string>;
   readonly streamReplayGapTotal: Counter<string>;
   readonly resultTruncatedTotal: Counter<string>;
+  readonly schemaDriftTotal: Counter<"server" | "tool">;
+  readonly metaSearchTotal: Counter;
+  readonly metaExecuteSteps: Counter<"mode">;
+  readonly spaceInvocations: Counter<"app" | "outcome">;
   readonly traceWriteFailures: Counter;
   readonly retentionDeleted: Counter<"table">;
   readonly retentionRuns: Counter<"outcome">;
@@ -120,6 +124,34 @@ export class MavioMetrics {
       name: `${prefix}stream_replay_gap_total`,
       help: "SSE stream replays that encountered a trimmed-event gap (ADR-024)",
       labelNames: ["session"] as const,
+      registers: [this.registry],
+    });
+
+    this.schemaDriftTotal = new Counter({
+      name: `${prefix}schema_drift_total`,
+      help: "Successful calls whose response no longer matches the imported output schema (ADR-020)",
+      labelNames: ["server", "tool"] as const,
+      registers: [this.registry],
+    });
+
+    this.metaSearchTotal = new Counter({
+      name: `${prefix}meta_search_total`,
+      help: "mavio_search_tools calls (ADR-029)",
+      registers: [this.registry],
+    });
+
+    this.metaExecuteSteps = new Counter({
+      name: `${prefix}meta_execute_steps_total`,
+      help: "Tool calls made through mavio_execute_tools (ADR-029)",
+      labelNames: ["mode"] as const,
+      registers: [this.registry],
+    });
+
+    // Separate from router_requests_total: an app label there would multiply every server/tool series.
+    this.spaceInvocations = new Counter({
+      name: `${prefix}space_invocations_total`,
+      help: "Tool calls made by Mavio Space apps (ADR-030)",
+      labelNames: ["app", "outcome"] as const,
       registers: [this.registry],
     });
 

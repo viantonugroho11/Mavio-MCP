@@ -9,6 +9,8 @@ export interface ResourceRef {
   project?: string;
   server?: string;
   tool?: string;
+  /** Side-effect label of `tool` (ADR-029), for OPA and Cedar policies. The built-in engine ignores it. */
+  effect?: "read" | "write" | "destructive";
 }
 
 export type Effect = "allow" | "deny";

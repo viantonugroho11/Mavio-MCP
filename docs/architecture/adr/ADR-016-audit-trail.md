@@ -1,6 +1,6 @@
 # ADR-016: Audit trail — what is captured, where it lives, how it's queried
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-08-03
 **Deciders:** Platform Architecture, Security, SRE
 
@@ -81,6 +81,12 @@ Postgres audit is fast, transactional-adjacent (we can write the event in the sa
 - Config surface grows: `audit.retentionDays`, `audit.redactKeys`, `audit.maxArgBytes`, `audit.sampleRates`, `audit.sinks[]`.
 - Backup / GDPR obligations kick in — retention default (90 days) and delete-on-request path required for `type:"user"` principals.
 - Revisit if audit write volume exceeds 20% of DB write budget — then push to sink-first with async DB indexer.
+
+## Implementation status (2026-12-23)
+Shipped as an `audit_logs` table and `AuditService` in `apps/server`, not the
+`audit_events` table and `@mavio/audit` package described above. Events are logged where
+they happen; there is no interceptor that covers every controller. `GET /api/audit` and the
+console page exist; a CLI command, external sinks and partitions do not.
 
 ## Action Items
 - [ ] Migration: `audit_events` table + monthly partition scaffolding + indexes.

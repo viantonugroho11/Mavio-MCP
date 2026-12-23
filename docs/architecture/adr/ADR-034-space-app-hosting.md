@@ -1,6 +1,6 @@
 # ADR-034: Space app hosting — serve a Space's static web bundle inside Mavio, in a sandboxed frame
 
-**Status:** Proposed (revised 2026-12-11 to follow the workbench Spaces model)
+**Status:** Accepted (partially implemented; off by default)
 **Date:** 2026-12-11
 **Deciders:** Platform Architecture, Security, DevEx
 **Depends on:** ADR-030 · **Relates:** ADR-015, ADR-017, ADR-021, ADR-033
@@ -193,13 +193,22 @@ Option A and B keep the token in the page, which is the weakest point.
 - Revisit when a bundle needs server-side code. That is a separate, much larger decision
   (sandboxed workers, ADR-008) and out of scope here.
 
+## Implementation status (2026-12-23)
+The server side shipped behind `MAVIO_SPACE_HOSTING_ENABLED`: upload, activation, signed sandboxed serving, page SDK, approval
+modes, sharing, delegation and actions. Hosted calls are limited to the app's approved scopes and recorded with the app ID.
+"Always allow" on a destructive tool applies to the owner only, unless the Space is delegated.
+
+Open: the console has no upload page and no page that shows the frame; viewers are not asked again when delegation is
+turned on or a new bundle declares more tools; `requestedScopes` and `spa` in the manifest; limits are fixed in code;
+Helm values. Hosting stays off by default until these are done.
+
 ## Action Items
-- [ ] Schema: `space_app_bundles` (name, version, sha256, active, created_at).
+- [x] Schema: `space_app_bundles` (name, version, sha256, active, created_at).
 - [ ] Config: `space.hosting.enabled`, `maxBundleBytes`, `maxFiles`, `spa` in manifest.
-- [ ] Upload endpoint with zip/tar safety checks (traversal, symlinks, zip bombs, size).
-- [ ] Sandboxed serving at `/s/<name>/app/<sig>/…` with the CSP and header set above.
-- [ ] Bridge `mavio.js`: origin check, declared-tool check, rate limit, `route`, `openLink`.
-- [ ] Approval modes per tool and confirmation flow (`428 CONFIRMATION_REQUIRED`).
+- [x] Upload endpoint with zip/tar safety checks (traversal, symlinks, zip bombs, size).
+- [x] Sandboxed serving at `/s/<name>/app/<sig>/…` with the CSP and header set above.
+- [x] Bridge `mavio.js`: origin check, declared-tool check, rate limit, `route`, `openLink`.
+- [x] Approval modes per tool and confirmation flow (`428 CONFIRMATION_REQUIRED`).
 - [ ] Delegated access with actions, and re-consent on tightening/loosening.
 - [ ] Manifest: `requestedScopes`, `tools`, `actions`, `spa`; re-consent on change.
 - [ ] Console: upload, activate and rollback page under Space admin.

@@ -21,7 +21,7 @@ import path from "node:path";
 import type { Principal } from "@mavio/core";
 import { Actions, type PolicyEngine } from "@mavio/rbac";
 import { NotFoundError } from "@mavio/core";
-import { canViewApp, SpaceRepository, type SpaceApp } from "@mavio/registry";
+import { canViewApp, hostedSpaceContext, SpaceRepository, type SpaceApp } from "@mavio/registry";
 import { ApiKeyGuard } from "../auth.guard.js";
 import { RbacGuard, RequirePermission } from "../rbac.guard.js";
 import { POLICY_ENGINE, SPACE_REPO } from "../rbac.module.js";
@@ -30,7 +30,7 @@ import { BUNDLE_LIMITS, BundleRejected } from "./bundle-check.js";
 import { extractBundle } from "./extract.js";
 import { buildSigSegment, bundleHeaders, resolveBundlePath, verifySigSegment } from "./serve.js";
 import { BRIDGE_SDK_JS } from "./sdk.js";
-import { decideCall, normalizeEffect } from "./approval.js";
+import { decideCall, modeForViewer, normalizeEffect } from "./approval.js";
 import { BridgeRefused, CallRateLimiter, validateCallMessage } from "./bridge.js";
 import { readManifest } from "./manifest.js";
 import { RouterService } from "../router.service.js";
@@ -109,6 +109,14 @@ function principalOf(req: Request): Principal {
   const p = (req as Request & { principal?: Principal }).principal;
   if (!p) throw new ForbiddenException("no principal");
   return p;
+}
+
+/**
+ * The principal a hosted page's call runs as. Carrying the app's Space context
+ * makes the router enforce the app's approved scopes and record the app.
+ */
+export function asHostedApp(p: Principal, app: SpaceApp): Principal {
+  return { ...p, attributes: { ...p.attributes, space: hostedSpaceContext(app) } };
 }
 
 function assertEnabled(): void {
@@ -269,17 +277,23 @@ export class SpaceHostingController {
     }
 
     const fqName = `${msg.integration}.${msg.tool}`;
-    const visible = await this.router.listVisibleTools(p, { server: msg.integration });
+    const runner = asHostedApp(p, app);
+    const visible = await this.router.listVisibleTools(runner, { server: msg.integration });
     const entry = visible.find((v) => v.name === fqName);
     if (!entry) throw new ForbiddenException(`tool not available to you: ${fqName}`);
 
-    const storedMode = (await this.space.listToolApprovals(app.id))[fqName];
-    const decision = decideCall({ effect: normalizeEffect(entry.effect), storedMode, confirmed });
+    const effect = normalizeEffect(entry.effect);
+    const storedMode = modeForViewer({
+      effect,
+      storedMode: (await this.space.listToolApprovals(app.id))[fqName],
+      runsAsOwner: p.id === app.ownerPrincipalId,
+    });
+    const decision = decideCall({ effect, storedMode, confirmed });
     if (decision.outcome === "confirm") {
       throw new HttpException({ code: "CONFIRMATION_REQUIRED", message: `confirm ${fqName} to run it` }, 428);
     }
 
-    const frame = await this.router.invokeAndReturn(fqName, msg.args, p);
+    const frame = await this.router.invokeAndReturn(fqName, msg.args, runner);
     const failed = frame.error !== undefined;
     this.log(p, "space.tool.call", app.id, { tool: fqName, outcome: failed ? "error" : "ok" });
     if (failed) return { id: msg.id, ok: false, error: { code: frame.error!.code, message: frame.error!.message } };

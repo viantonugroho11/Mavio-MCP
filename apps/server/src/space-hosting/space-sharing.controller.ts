@@ -24,10 +24,11 @@ import { POLICY_ENGINE, RBAC_REPO, SPACE_REPO } from "../rbac.module.js";
 import { AuditService } from "../audit.module.js";
 import { RouterService } from "../router.service.js";
 import { BridgeRefused, CallRateLimiter } from "./bridge.js";
-import { decideCall, normalizeEffect } from "./approval.js";
+import { decideCall, modeForViewer, normalizeEffect } from "./approval.js";
 import { applyRowFilter, buildActionArgs, type ActionSpec } from "./actions.js";
 import { readManifest } from "./manifest.js";
-import { hostingDir, hostingEnabled } from "./space-hosting.controller.js";
+import { toolPayload } from "../tool-payload.js";
+import { asHostedApp, hostingDir, hostingEnabled } from "./space-hosting.controller.js";
 import { emailOf } from "./principal-email.js";
 
 /**
@@ -226,7 +227,7 @@ export class SpaceSharingController {
       throw err;
     }
 
-    const runner = await this.runnerFor(app, viewer);
+    const runner = asHostedApp(await this.runnerFor(app, viewer), app);
     const fqName = spec.tool;
     try {
       this.limiter.take(`${viewer.id}:${app.id}`);
@@ -239,8 +240,13 @@ export class SpaceSharingController {
     if (!entry) throw new ForbiddenException(`tool not available: ${fqName}`);
 
     const confirmed = body.confirmed === true;
-    const storedMode = (await this.space.listToolApprovals(app.id))[fqName];
-    if (decideCall({ effect: normalizeEffect(entry.effect), storedMode, confirmed }).outcome === "confirm") {
+    const effect = normalizeEffect(entry.effect);
+    const storedMode = modeForViewer({
+      effect,
+      storedMode: (await this.space.listToolApprovals(app.id))[fqName],
+      runsAsOwner: runner.id === app.ownerPrincipalId,
+    });
+    if (decideCall({ effect, storedMode, confirmed }).outcome === "confirm") {
       throw new HttpException({ code: "CONFIRMATION_REQUIRED", message: `confirm ${spec.name} to run it` }, 428);
     }
 
@@ -253,7 +259,12 @@ export class SpaceSharingController {
       outcome: frame.error ? "error" : "ok",
     });
     if (frame.error) return { ok: false, error: { code: frame.error.code, message: frame.error.message } };
-    return { ok: true, result: this.shapeResult(spec, frame.result, viewer) };
+    try {
+      return { ok: true, result: this.shapeResult(spec, frame.result, viewer) };
+    } catch (err) {
+      if (err instanceof BridgeRefused) return { ok: false, error: { code: err.code, message: err.message } };
+      throw err;
+    }
   }
 
   // ---- helpers --------------------------------------------------------------
@@ -271,9 +282,8 @@ export class SpaceSharingController {
 
   private shapeResult(spec: ActionSpec, result: unknown, viewer: Principal): unknown {
     if (!spec.rowFilter && !spec.columns) return result;
-    // Tools return tabular data in structuredContent; anything else is refused by applyRowFilter.
-    const structured = (result as { structuredContent?: unknown } | undefined)?.structuredContent ?? result;
-    return applyRowFilter(spec, structured, emailOf(viewer));
+    // The router returns JSON text; anything that is not a table inside it is refused by applyRowFilter.
+    return applyRowFilter(spec, toolPayload(result), emailOf(viewer));
   }
 
   private async activeActions(appId: string): Promise<ActionSpec[]> {

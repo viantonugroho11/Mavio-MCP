@@ -62,6 +62,6 @@ Every action must resolve to an id; the id must live somewhere Mavio owns. That 
 
 ## Action Items
 - [x] `principals`, `roles`, `role_assignments` tables + guards (delivered in `feat(rbac)`).
-- [ ] Web console CRUD for principals + assignments (Phase 2).
-- [ ] OIDC provider + session cookies (Phase 2, tracked in [ADR-009](ADR-009-rbac-builtin-opa-cedar-adapter.md) roadmap).
+- [x] Web console CRUD for principals + assignments (Phase 2).
+- [x] OIDC provider + session cookies (Phase 2, tracked in [ADR-009](ADR-009-rbac-builtin-opa-cedar-adapter.md) roadmap).
 - [ ] JWT verification for machine clients (Phase 2).

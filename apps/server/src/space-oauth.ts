@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { SpaceApp, SpaceRepository } from "@mavio/registry";
-import { SpaceScopeError } from "@mavio/registry";
+import { SpaceScopeError, effectiveAppScopes } from "@mavio/registry";
 
 /**
  * ADR-030 item 3: OAuth 2.1 authorization server for Mavio Space apps.
@@ -235,7 +235,7 @@ export class SpaceOAuthService {
     if (app.type !== "confidential") throw new OAuthError("unauthorized_client", "client_credentials requires a confidential app");
     if (app.status !== "active") throw new OAuthError("unauthorized_client", "app is suspended");
     const t = await this.repo.issueAppToken(app.id, this.cfg.accessTokenTtl);
-    return { access_token: t.token, token_type: "Bearer", expires_in: this.cfg.accessTokenTtl, scope: app.allowedScopes.join(" ") };
+    return { access_token: t.token, token_type: "Bearer", expires_in: this.cfg.accessTokenTtl, scope: effectiveAppScopes(app.allowedScopes, app.requiresApproval).join(" ") };
   }
 
   private async issueForGrant(grantId: string, scopes: string[]): Promise<TokenResponse> {

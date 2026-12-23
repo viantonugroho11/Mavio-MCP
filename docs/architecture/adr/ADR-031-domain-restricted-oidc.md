@@ -1,6 +1,6 @@
 # ADR-031: Domain-restricted OIDC sign-in (Google Workspace and others)
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented; see Implementation status)
 **Date:** 2026-11-29 (revised 2026-11-30)
 **Deciders:** Platform Architecture, Security
 **Depends on:** ADR-007, ADR-015 · **Relates:** ADR-009, ADR-016, ADR-030
@@ -173,6 +173,9 @@ setup docs.
   roles from the policy are synced on every sign-in.
 - **Revisit:** domain → workspace mapping when multi-tenant sign-in is needed;
   group-based admission when Workspace groups are needed.
+
+## Implementation status (2026-12-23)
+Sign-in policy, admin list and role sync shipped. Open: policy override API and console page, setup docs, and a test against a stub issuer.
 
 ## Action Items
 1. [x] Config schema: `auth.oidc.providers[].policy`, `auth.oidc.admins`, `allowPolicyOverride`, `maxDefaultRole`; validation (domains and emails lower-cased, no wildcards, roles exist). Load YAML providers into the provider registry at startup.
