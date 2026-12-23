@@ -12,10 +12,14 @@ export class RedisStreamableSessionStore implements StreamableSessionStore {
     return `${KEY_PREFIX}${sessionId}`;
   }
 
-  async create(sessionId?: string): Promise<string> {
+  async create(sessionId?: string, principalId?: string): Promise<string> {
     const id = sessionId ?? randomUUID();
     const now = Date.now();
-    await this.redis.hset(this.key(id), "createdAt", String(now), "lastSeenAt", String(now));
+    await this.redis.hset(this.key(id), {
+      createdAt: String(now),
+      lastSeenAt: String(now),
+      ...(principalId !== undefined ? { principalId } : {}),
+    });
     await this.redis.expire(this.key(id), TTL_S);
     return id;
   }
@@ -39,6 +43,7 @@ export class RedisStreamableSessionStore implements StreamableSessionStore {
       sessionId,
       createdAt: parseInt(data.createdAt, 10),
       lastSeenAt: parseInt(data.lastSeenAt, 10),
+      principalId: data.principalId,
     };
   }
 

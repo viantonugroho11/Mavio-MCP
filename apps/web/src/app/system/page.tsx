@@ -24,6 +24,38 @@ function Check({ ok, label }: { ok: boolean | undefined; label: string }): React
   );
 }
 
+const PLUGIN_STATUS: Record<PluginView["status"], { label: string; tone: "success" | "neutral" | "danger" | "warning" }> = {
+  running: { label: "Running", tone: "success" },
+  disabled: { label: "Disabled", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+  needs_approval: { label: "Needs approval", tone: "warning" },
+  incompatible: { label: "Incompatible", tone: "danger" },
+  not_installed: { label: "Not installed", tone: "warning" },
+};
+
+/** On, or on but not running because it failed. A changed plugin has to be enabled again. */
+const isOn = (p: PluginView): boolean => p.enabled && p.status !== "needs_approval";
+
+const contributions = (p: PluginView): string =>
+  [
+    p.contributes.importers?.length ? `importers ${p.contributes.importers.join(", ")}` : "",
+    p.contributes.middleware?.length ? `middleware ${p.contributes.middleware.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+
+function enableNote(p: PluginView): string {
+  const can = [
+    p.permissions.includes("tool:intercept") && "see, change and block every tool call and its result",
+    p.permissions.includes("network") && "connect to the network",
+  ].filter(Boolean);
+  const network =
+    !p.networkEnforced && !p.permissions.includes("network")
+      ? " It does not ask for network access, but this server's Node version cannot block it."
+      : "";
+  return `It runs in its own process, without the server's secrets. ${can.length ? `It will be able to ${can.join(", and ")}.` : "It asks for no permissions."}${network} Enable it only if you trust its author.`;
+}
+
 export default function SystemPage(): React.JSX.Element {
   const live = useAsync(() => getLiveness(), []);
   const ready = useAsync(() => getReadiness(), []);
@@ -38,7 +70,7 @@ export default function SystemPage(): React.JSX.Element {
     setBusy(true);
     setPluginError(null);
     try {
-      await setPluginEnabled(toggle.name, !toggle.enabled);
+      await setPluginEnabled(toggle.name, !isOn(toggle));
       setToggle(null);
       await plugins.reload();
     } catch (e) {
@@ -137,16 +169,23 @@ export default function SystemPage(): React.JSX.Element {
                     <p className="flex items-center gap-2">
                       <code className="font-mono text-[0.8125rem] text-ink">{p.name}</code>
                       <span className="font-mono text-xs text-muted">{p.version}</span>
-                      <Badge tone={p.enabled ? "success" : "neutral"}>{p.enabled ? "Enabled" : "Disabled"}</Badge>
+                      <Badge tone={PLUGIN_STATUS[p.status].tone}>{PLUGIN_STATUS[p.status].label}</Badge>
                     </p>
                     <p className="mt-0.5 text-xs text-muted">
                       API {p.mavioApi}
-                      {Object.keys(p.contributes).length > 0 && ` · contributes ${Object.keys(p.contributes).join(", ")}`}
+                      {contributions(p) && ` · ${contributions(p)}`}
+                      {p.permissions.length > 0 && ` · permissions ${p.permissions.join(", ")}`}
                       {p.activatedAt && ` · active since ${dateTime(p.activatedAt)}`}
                     </p>
+                    {p.error && <p className="mt-0.5 text-xs text-danger">{p.error}</p>}
                   </div>
-                  <Button size="sm" variant={p.enabled ? "danger" : "primary"} onClick={() => setToggle(p)}>
-                    {p.enabled ? "Disable" : "Enable"}
+                  <Button
+                    size="sm"
+                    variant={isOn(p) ? "danger" : "primary"}
+                    disabled={!isOn(p) && (p.status === "incompatible" || p.status === "not_installed")}
+                    onClick={() => setToggle(p)}
+                  >
+                    {isOn(p) ? "Disable" : "Enable"}
                   </Button>
                 </li>
               ))}
@@ -158,14 +197,16 @@ export default function SystemPage(): React.JSX.Element {
       <ConfirmDialog
         open={toggle !== null}
         onClose={() => setToggle(null)}
-        title={`${toggle?.enabled ? "Disable" : "Enable"} ${toggle?.name ?? ""}?`}
+        title={`${toggle && isOn(toggle) ? "Disable" : "Enable"} ${toggle?.name ?? ""}?`}
         body={
-          toggle?.enabled
-            ? "Anything it contributes, such as tools or hooks, stops working right away."
-            : "Its contributions are loaded into the running server."
+          !toggle
+            ? ""
+            : isOn(toggle)
+              ? "Its importers and middleware stop right away. Tool calls then run without the checks it made."
+              : enableNote(toggle)
         }
-        confirmLabel={toggle?.enabled ? "Disable" : "Enable"}
-        danger={toggle?.enabled}
+        confirmLabel={toggle && isOn(toggle) ? "Disable" : "Enable"}
+        danger={toggle !== null && isOn(toggle)}
         busy={busy}
         onConfirm={() => void applyToggle()}
       />

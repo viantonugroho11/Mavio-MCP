@@ -558,4 +558,7 @@ async function applyAll(db: Kysely<any>): Promise<void> {
     WHERE a.is_default AND c.provider_id = 'user-key:' || a.server_id;
   `.execute(db);
 
+  // ADR-008: the plugin manifest an administrator agreed to. A plugin whose
+  // manifest differs does not run until it is enabled again.
+  await sql`ALTER TABLE plugins ADD COLUMN IF NOT EXISTS approved_manifest text;`.execute(db);
 }

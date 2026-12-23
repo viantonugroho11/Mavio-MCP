@@ -31,6 +31,25 @@ router:
     failureThreshold: 5
     resetMs: 30000
     halfOpenMaxCalls: 1
+  stdio:
+    idleMs: 300000              # stop a server process unused for this long
+    maxProcesses: 32
+    callTimeoutMs: 300000
+
+events:                         # brokers for event routes
+  consumerPrefix: mavio         # must differ between Mavio installations on one broker
+  kafka:
+    brokers: [kafka:9092]
+    ssl: true
+    sasl: { mechanism: scram-sha-512, username: mavio, password: "${KAFKA_PASSWORD}" }
+  nats:
+    servers: [nats://nats:4222]
+    token: ${NATS_TOKEN}        # or user and pass, or credsFile
+    jetstream: true             # false reads plain subjects and can lose messages
+
+plugins:
+  config:
+    "@mavio-plugin/example": { region: eu }   # handed to the plugin when it starts
 
 audit:
   retentionDays: 90             # audit log; 0 keeps everything
@@ -45,6 +64,14 @@ more than `metaThreshold` tools. The choice stays the same for a whole session. 
 The server deletes older audit rows and traces every hour, along with Space codes and tokens that
 expired more than a day ago. With several replicas, one runs the job at a time.
 
+### Stdio servers
+
+A stdio server keeps running between calls. By default each MCP session gets its own process; a call outside a session starts one
+just for that call. Set `mode: shared` in the server's transport to use one process for everyone, only if the server keeps no state.
+
+The process receives a short list of ordinary variables, such as `PATH`, `HOME` and the locale, plus the `env` of its transport. To pass on more
+of the server's own variables, name them in `MAVIO_STDIO_INHERIT_ENV`.
+
 ## Environment variables
 
 ### Core
@@ -55,6 +82,7 @@ expired more than a day ago. With several replicas, one runs the job at a time.
 | `MAVIO_CONFIG_PATH` | `./mavio.config.yaml` | Path to config YAML. |
 | `MAVIO_ADMIN_API_KEY` | *unset* | Bearer token with full access to `/api/*` and `/mcp`. Unset = no admin key; other sign-in methods still work. **Set in production.** |
 | `MAVIO_DEV_OPEN` | *unset* | Local development only. `1` gives requests without a credential full access and binds to `127.0.0.1`. Ignored when `MAVIO_ADMIN_API_KEY` is set. |
+| `MAVIO_STDIO_INHERIT_ENV` | *unset* | Comma-separated names of variables that stdio servers may also see. |
 | `MAVIO_REGION` | *unset* | Region name; scopes Redis cache keys and filters router server list. |
 
 ### Mavio Space
@@ -115,6 +143,7 @@ Any `secretRef: "secret://ENV_NAME"` in `mavio.config.yaml` or import calls reso
 |---|---|---|
 | `region` | string | Restricts router to serve this only when `MAVIO_REGION` matches. |
 | `rateLimitRpm` | number | Per-server RPM budget applied per `(server, principal)`. |
+| `resources` | object | Set with `PUT /api/servers/:id/resources`. |
 | Any user field | any | Round-tripped as-is; use freely for your ops tooling. |
 
 ## Precedence

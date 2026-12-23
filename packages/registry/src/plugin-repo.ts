@@ -6,6 +6,8 @@ export interface PluginRecord {
   version: string;
   enabled: boolean;
   packageDir: string | null;
+  /** The manifest an administrator agreed to when enabling the plugin. */
+  approvedManifest: string | null;
   installedAt: Date;
   updatedAt: Date;
 }
@@ -24,7 +26,7 @@ export class PluginRepository {
     enabled?: boolean;
     packageDir?: string | null;
   }): Promise<PluginRecord> {
-    const enabled = input.enabled ?? true;
+    const enabled = input.enabled ?? false;
     const row = await this.db
       .insertInto("plugins")
       .values({
@@ -45,10 +47,11 @@ export class PluginRepository {
     return toRecord(row);
   }
 
-  async setEnabled(name: string, enabled: boolean): Promise<void> {
+  /** Enabling records what was agreed to; disabling withdraws it. */
+  async setEnabled(name: string, approvedManifest: string | null): Promise<void> {
     await this.db
       .updateTable("plugins")
-      .set({ enabled, updated_at: new Date() })
+      .set({ enabled: approvedManifest !== null, approved_manifest: approvedManifest, updated_at: new Date() })
       .where("name", "=", name)
       .execute();
   }
@@ -59,6 +62,7 @@ function toRecord(row: {
   version: string;
   enabled: boolean;
   package_dir: string | null;
+  approved_manifest: string | null;
   installed_at: Date;
   updated_at: Date;
 }): PluginRecord {
@@ -67,6 +71,7 @@ function toRecord(row: {
     version: row.version,
     enabled: row.enabled,
     packageDir: row.package_dir,
+    approvedManifest: row.approved_manifest,
     installedAt: row.installed_at,
     updatedAt: row.updated_at,
   };

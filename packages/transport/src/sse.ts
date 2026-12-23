@@ -1,7 +1,7 @@
 import { request } from "undici";
 import type { MCPFrame, TransportDescriptor } from "@mavio/core";
 import { bearerHeaderFromAuth, MavioError } from "@mavio/core";
-import type { Session, Transport } from "./index.js";
+import type { Session, SessionEvents, Transport } from "./index.js";
 
 interface Pending {
   resolve: (frame: MCPFrame) => void;
@@ -20,6 +20,7 @@ class SseSession implements Session {
   private readonly pending = new Map<string | number, Pending>();
   private endpointReady!: Promise<string>;
   private endpointResolve!: (url: string) => void;
+  private endpointReject!: (err: Error) => void;
   private abort = new AbortController();
   private streamDone: Promise<void>;
   private closed = false;
@@ -27,11 +28,25 @@ class SseSession implements Session {
   constructor(
     private readonly sseUrl: string,
     private readonly headers: Record<string, string>,
+    private readonly events: SessionEvents = {},
   ) {
-    this.endpointReady = new Promise<string>((res) => {
+    this.endpointReady = new Promise<string>((res, rej) => {
       this.endpointResolve = res;
+      this.endpointReject = rej;
     });
-    this.streamDone = this.openStream();
+    this.endpointReady.catch(() => undefined);
+    // Without a handler a failed connection would be an unhandled rejection, which ends the process.
+    this.streamDone = this.openStream().then(
+      () => this.fail(new MavioError("sse stream ended", "TRANSPORT_CLOSED")),
+      (err: unknown) => this.fail(err instanceof Error ? err : new Error(String(err))),
+    );
+  }
+
+  private fail(err: Error): void {
+    this.endpointReject(err);
+    for (const p of this.pending.values()) p.reject(err);
+    this.pending.clear();
+    this.events.onClose?.();
   }
 
   private async openStream(): Promise<void> {
@@ -80,7 +95,7 @@ class SseSession implements Session {
             this.pending.delete(frame.id);
             p.resolve(frame);
           }
-        }
+        } else if (frame.method) this.events.onNotification?.(frame);
       } catch (err) {
         console.warn("[sse] bad frame:", err);
       }
@@ -102,6 +117,7 @@ class SseSession implements Session {
     const promise = new Promise<MCPFrame>((resolve, reject) => {
       this.pending.set(frame.id!, { resolve, reject });
     });
+    promise.catch(() => undefined); // also reported by the POST below
     const res = await request(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json", ...this.headers },
@@ -118,16 +134,15 @@ class SseSession implements Session {
     if (this.closed) return;
     this.closed = true;
     this.abort.abort();
-    for (const [, p] of this.pending) p.reject(new MavioError("session closed", "TRANSPORT_CLOSED"));
-    this.pending.clear();
-    await this.streamDone.catch(() => undefined);
+    this.fail(new MavioError("session closed", "TRANSPORT_CLOSED"));
+    await this.streamDone;
   }
 }
 
 export class SseTransport implements Transport {
   readonly kind = "sse" as const;
 
-  async open(descriptor: TransportDescriptor): Promise<Session> {
+  async open(descriptor: TransportDescriptor, events?: SessionEvents): Promise<Session> {
     if (descriptor.type !== "sse") {
       throw new MavioError("wrong descriptor for sse transport", "TRANSPORT_MISMATCH");
     }
@@ -135,6 +150,6 @@ export class SseTransport implements Transport {
       ...(descriptor.headers ?? {}),
       ...bearerHeaderFromAuth(descriptor.auth),
     };
-    return new SseSession(descriptor.url, headers);
+    return new SseSession(descriptor.url, headers, events);
   }
 }

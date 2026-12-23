@@ -6,6 +6,7 @@ const StdioTransport = z.object({
   args: z.array(z.string()).optional(),
   env: z.record(z.string(), z.string()).optional(),
   cwd: z.string().optional(),
+  mode: z.enum(["per-session", "shared"]).optional(),
 });
 
 const HttpTransport = z.object({
@@ -280,9 +281,51 @@ export const MavioConfigSchema = z.object({
           halfOpenMaxCalls: z.number().int().positive().default(1),
         })
         .optional(),
+      /** Processes of stdio servers, kept running between calls (ADR-026). */
+      stdio: z
+        .object({
+          idleMs: z.number().int().positive().default(300_000),
+          maxProcesses: z.number().int().positive().default(32),
+          callTimeoutMs: z.number().int().positive().default(300_000),
+        })
+        .prefault({}),
     })
     .prefault({ endpoint: "/mcp" }),
   builtin: BuiltinConfig.prefault({}),
+  /** Settings handed to a plugin when it starts, by package name (ADR-008). */
+  plugins: z.object({ config: z.record(z.string(), z.record(z.string(), z.unknown())).default({}) }).prefault({}),
+  /** Brokers that event routes can read from (ADR-022). */
+  events: z
+    .object({
+      /** Start of the Kafka group and NATS consumer names. Give each Mavio installation on one broker its own. */
+      consumerPrefix: z.string().regex(/^[A-Za-z0-9_-]+$/).default("mavio"),
+      kafka: z
+        .object({
+          brokers: z.array(z.string().min(1)).min(1),
+          ssl: z.boolean().optional(),
+          sasl: z
+            .object({
+              mechanism: z.enum(["plain", "scram-sha-256", "scram-sha-512"]),
+              username: z.string(),
+              password: z.string(),
+            })
+            .optional(),
+        })
+        .optional(),
+      nats: z
+        .object({
+          servers: z.array(z.string().min(1)).min(1),
+          token: z.string().optional(),
+          user: z.string().optional(),
+          pass: z.string().optional(),
+          credsFile: z.string().optional(),
+          tls: z.boolean().optional(),
+          /** False reads plain subjects, where messages can be lost. */
+          jetstream: z.boolean().default(true),
+        })
+        .optional(),
+    })
+    .prefault({}),
   /** ADR-016: the compliance record. */
   audit: z.object({ retentionDays: RetentionDays(90) }).prefault({}),
   /** ADR-020: debugging data. */

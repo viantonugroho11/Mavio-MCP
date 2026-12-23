@@ -42,7 +42,7 @@ function build(opts: { rateLimitRpm?: number } = {}) {
     resolveForDispatch: vi.fn(async () => ({ kind: "skip" as const })),
     connectionStatus: vi.fn(),
   };
-  const transports = { open: vi.fn() };
+  const transports = { acquire: vi.fn() };
   const config = { router: { circuitBreaker: { failureThreshold: 1, resetMs: 60_000 } }, builtin: { enabled: false, tools: {} } };
   const router: any = new RouterService(
     registry as any,
@@ -61,6 +61,9 @@ function build(opts: { rateLimitRpm?: number } = {}) {
     upstream as any,
     anyStub(),
     anyStub(),
+    { intercepts: false } as any,
+    {} as any,
+    {} as any,
   );
   vi.spyOn(router, "authorizeTool").mockResolvedValue({ allowed: true });
   vi.spyOn(router, "loadCapabilities").mockResolvedValue({ tools: [{ name: "query", inputSchema: { type: "object" } }] });
@@ -139,7 +142,7 @@ describe("probeAccount", () => {
   it("reports ok with tool count when the account answers tools/list", async () => {
     const { router, transports } = build();
     const close = vi.fn(async () => undefined);
-    transports.open.mockResolvedValue({
+    transports.acquire.mockResolvedValue({
       send: vi.fn(async (f: any) => ({ jsonrpc: "2.0", id: f.id, result: { tools: [{}, {}, {}] } })),
       close,
     });
@@ -149,7 +152,7 @@ describe("probeAccount", () => {
     expect(res.accountId).toBe("acc_b");
     expect(close).toHaveBeenCalled();
     // Probed the staging endpoint, not the server default.
-    const opened = transports.open.mock.calls[0]?.[0] as { url?: string } | undefined;
+    const opened = transports.acquire.mock.calls[0]?.[0] as { url?: string } | undefined;
     expect(opened?.url).toBe("https://b.example");
   });
 
@@ -159,13 +162,13 @@ describe("probeAccount", () => {
     const res = await router.probeAccount(undefined, "grafana", "acc_b");
     expect(res.ok).toBe(false);
     expect(res.code).toBe("credential_required");
-    expect(transports.open).not.toHaveBeenCalled();
+    expect(transports.acquire).not.toHaveBeenCalled();
   });
 
   it("reports a timeout instead of hanging", async () => {
     vi.useFakeTimers();
     const { router, transports } = build();
-    transports.open.mockReturnValue(new Promise(() => undefined));
+    transports.acquire.mockReturnValue(new Promise(() => undefined));
     const pending = router.probeAccount(undefined, "grafana", "acc_b");
     await vi.advanceTimersByTimeAsync(10_001);
     const res = await pending;

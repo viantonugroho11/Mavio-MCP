@@ -4,6 +4,34 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Upgrade notes
+- **Stdio servers no longer see Mavio's environment.** They used to receive all of it, including the admin key and vault keys. Put what a server needs
+  in its `env`, or list variable names in `MAVIO_STDIO_INHERIT_ENV`.
+- **Stdio servers keep running between calls** within an MCP session, up to 32 processes in total. See `router.stdio`.
+- **Plugins are off until enabled again**, and must be built for plugin API `2.0.0`.
+- An MCP session can be used only by the principal that opened it.
+- Event routes for Kafka or NATS are refused unless that broker is configured. Routes already approved start reading once it is.
+
+### Added
+- `mavio bridge -- <command>`: serve a stdio MCP server over Streamable HTTP without a Mavio server.
+- Kafka and NATS JetStream event routes, with `match.filter`.
+- MCP resources: `resources/list`, `read`, `subscribe` and `unsubscribe` for upstream MCP servers. Turn them on per server with
+  `PUT /api/servers/:id/resources`. Adds the `resource:read` permission to the owner, admin, developer and tool.invoker roles.
+- Plugins can add importers and tool-call middleware; what they registered used to be ignored. Each runs in its own restricted process.
+- `shared` mode for stdio servers that keep no state.
+- `ping`, and Streamable HTTP upstream servers that require a session.
+
+### Fixed
+- A stdio server that wrote a lot to stderr stopped answering.
+- Per-user credentials were not sent to Streamable HTTP servers.
+- Calls in flight finish on `SIGTERM`, for up to 5 seconds.
+- Submitting an event route again now changes its source type and principal.
+- Notifications from clients got a JSON-RPC error as a reply.
+
+### Security
+- Event routes that read from a broker cannot be run over HTTP.
+- Broken upstream SSE connections no longer stop the server.
+
 ## [1.14.0] — 2026-12-23
 
 ### Upgrade notes

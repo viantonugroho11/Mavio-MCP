@@ -2,9 +2,11 @@ import { request } from "undici";
 import type { MCPFrame, TransportDescriptor } from "@mavio/core";
 import { bearerHeaderFromAuth, MavioError } from "@mavio/core";
 import type { Session, Transport } from "./index.js";
+import { INITIALIZED_FRAME, initializeFrame } from "./handshake.js";
 
 class StreamableHttpSession implements Session {
   private sessionId: string | null = null;
+  private initialized = false;
 
   constructor(
     private readonly url: string,
@@ -12,41 +14,54 @@ class StreamableHttpSession implements Session {
   ) {}
 
   async send(frame: MCPFrame): Promise<MCPFrame> {
-    const isInitialize = frame.method === "initialize";
-    const reqHeaders: Record<string, string> = {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...this.headers,
-    };
-    if (this.sessionId) reqHeaders["mcp-session-id"] = this.sessionId;
+    if (frame.method === "initialize") return this.initialize(frame);
+    let res = await this.post(frame);
+    // Servers that keep sessions refuse a call without one before running it.
+    if (res.statusCode === 400 && !this.initialized) {
+      await res.body.dump();
+      await this.initialize(initializeFrame());
+      const ack = await this.post(INITIALIZED_FRAME);
+      await ack.body.dump();
+      res = await this.post(frame);
+    }
+    return this.read(res, frame);
+  }
 
-    const res = await request(this.url, {
+  private async initialize(frame: MCPFrame): Promise<MCPFrame> {
+    const res = await this.post(frame);
+    const reply = await this.read(res, frame);
+    const sid = res.headers["mcp-session-id"];
+    this.sessionId = (Array.isArray(sid) ? sid[0] : sid) ?? null;
+    this.initialized = true;
+    return reply;
+  }
+
+  private post(frame: MCPFrame): ReturnType<typeof request> {
+    return request(this.url, {
       method: "POST",
-      headers: reqHeaders,
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...this.headers,
+        ...(this.sessionId ? { "mcp-session-id": this.sessionId } : {}),
+      },
       body: JSON.stringify(frame),
     });
+  }
 
+  private async read(res: Awaited<ReturnType<typeof request>>, frame: MCPFrame): Promise<MCPFrame> {
     if (res.statusCode >= 400) {
-      throw new MavioError(
-        `streamable-http POST ${res.statusCode}`,
-        "TRANSPORT_HTTP_ERROR",
-      );
+      await res.body.dump();
+      throw new MavioError(`streamable-http POST ${res.statusCode}`, "TRANSPORT_HTTP_ERROR");
     }
-
-    if (isInitialize) {
-      const sid = res.headers["mcp-session-id"];
-      if (typeof sid === "string") this.sessionId = sid;
-      else if (Array.isArray(sid) && sid[0]) this.sessionId = sid[0];
+    // Notifications are answered with 202 and no body.
+    if (frame.id === undefined || frame.id === null) {
+      await res.body.dump();
+      return frame;
     }
-
-    const ctypeRaw = res.headers["content-type"];
-    const ctype = Array.isArray(ctypeRaw) ? ctypeRaw[0] ?? "" : ctypeRaw ?? "";
-
-    if (ctype.includes("text/event-stream")) {
-      return parseFirstSseFrame(res.body);
-    }
-    const body = (await res.body.json()) as MCPFrame;
-    return body;
+    const type = String(res.headers["content-type"] ?? "");
+    if (type.includes("text/event-stream")) return readReply(res.body, frame.id);
+    return (await res.body.json()) as MCPFrame;
   }
 
   async close(): Promise<void> {
@@ -66,30 +81,28 @@ class StreamableHttpSession implements Session {
   }
 }
 
-async function parseFirstSseFrame(
-  body: AsyncIterable<Buffer> | { text(): Promise<string> },
-): Promise<MCPFrame> {
+/** The reply to `id`; progress and log messages may come before it. */
+async function readReply(body: AsyncIterable<Buffer>, id: string | number): Promise<MCPFrame> {
+  const decoder = new TextDecoder();
   let buffer = "";
-  const iter = body as AsyncIterable<Buffer>;
-  for await (const chunk of iter) {
-    buffer += chunk.toString("utf8");
-    const idx = buffer.indexOf("\n\n");
-    if (idx !== -1) {
-      const raw = buffer.slice(0, idx);
-      return sseEventToFrame(raw);
+  for await (const chunk of body) {
+    buffer = (buffer + decoder.decode(chunk, { stream: true })).replaceAll("\r\n", "\n");
+    for (let end = buffer.indexOf("\n\n"); end !== -1; end = buffer.indexOf("\n\n")) {
+      const frame = parseEvent(buffer.slice(0, end));
+      buffer = buffer.slice(end + 2);
+      if (frame && !frame.method && frame.id === id) return frame;
     }
   }
-  throw new MavioError("streamable-http: empty SSE body", "TRANSPORT_HTTP_ERROR");
+  throw new MavioError("streamable-http: stream ended without a reply", "TRANSPORT_HTTP_ERROR");
 }
 
-function sseEventToFrame(raw: string): MCPFrame {
-  const dataLines: string[] = [];
-  for (const line of raw.split("\n")) {
-    if (line.startsWith(":")) continue;
-    if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-  }
-  const data = dataLines.join("\n");
-  return JSON.parse(data) as MCPFrame;
+function parseEvent(raw: string): MCPFrame | null {
+  const data = raw
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .join("\n");
+  return data ? (JSON.parse(data) as MCPFrame) : null;
 }
 
 export class StreamableHttpTransport implements Transport {

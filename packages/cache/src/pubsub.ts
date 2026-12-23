@@ -1,7 +1,7 @@
 import type { Redis } from "ioredis";
 
 export interface InvalidationEvent {
-  kind: "server" | "servers" | "secret";
+  kind: "server" | "servers" | "secret" | "plugins" | "event-routes";
   serverId?: string;
   ref?: string;
   origin?: string;

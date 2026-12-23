@@ -547,9 +547,8 @@ router:
   cors: { origins: ["https://console.example.com"] }
 
 plugins:
-  - name: "@mavio-plugin/import-postgres"
-    version: "^1.0.0"
-    enabled: true
+  config:
+    "@mavio-plugin/import-postgres": { schema: public }
 
 secrets:
   provider: env         # env | file | vault | aws-sm | gcp-sm
@@ -563,51 +562,20 @@ Every field validated with a Zod schema shipped in `@mavio/config`. `secret://` 
 
 ### 10.1 Plugin Types
 - **Importer** (new source formats)
-- **Auth provider**
-- **Transport**
-- **Registry backend**
-- **UI extension** (adds pages / widgets to the web console)
-- **Middleware** (router request/response hook)
+- **Middleware** (around tool calls)
 
 ### 10.2 Lifecycle
+Discovered in `node_modules/@mavio-plugin/*`, approved by an administrator, then started in its own process. A changed
+version or permission list needs approval again. A plugin that crashes is started again with a growing delay.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Discovered
-    Discovered --> Installed: package-manager fetch+verify
-    Installed --> Loaded: sandbox init
-    Loaded --> Enabled: config.enabled=true
-    Enabled --> Disabled: admin disable
-    Disabled --> Enabled
-    Enabled --> Uninstalled
-    Disabled --> Uninstalled
-    Uninstalled --> [*]
-```
+### 10.3 Manifest
+The `mavio` field of the plugin's `package.json`, read without running the plugin. The entry file exports `mavioPlugin` with `activate(ctx)`.
+See the example in `docs/FEATURES.md`.
 
-### 10.3 Discovery
-1. `mavio plugin search <query>` → queries the configured plugin registry (default: npm scope `@mavio-plugin/*`).
-2. Local discovery scans `node_modules` for packages exporting `mavioPlugin` manifest.
+### 10.4 Isolation
+A Node process per plugin, restricted with Node's permission model, talking JSON over IPC. See ADR-008 for what this does and does not protect against.
 
-### 10.4 Manifest
-```ts
-export const mavioPlugin: PluginManifest = {
-  name: "@mavio-plugin/import-postgres",
-  version: "1.2.0",
-  mavioApi: "^1.0.0",
-  contributes: {
-    importers: ["postgres"],
-    permissions: ["read:config", "write:registry"]
-  },
-  activate: (ctx) => { ctx.importers.register(new PostgresImporter()) }
-}
-```
-
-### 10.5 Isolation
-- Node plugins run in a **VM2 / worker_threads** sandbox (start), moving toward **isolated-vm** where feasible.
-- Explicit capability grants: file, network, secret access declared in manifest; user consents on install.
-- Signed packages (Sigstore) verified before load.
-
-### 10.6 Versioning
+### 10.5 Versioning
 - Semantic version. `mavioApi` field pins compatible core API range. Core validates on load.
 
 ---
@@ -870,9 +838,9 @@ Adding a new capability never requires modifying `@mavio/core` or any `apps/*` c
 - **Reasons:** GitOps-friendly, reproducible environments, portable across dev/staging/prod.
 
 ### ADR-008 — Sandbox plugins in worker_threads → isolated-vm
-- **Decision:** Start with `worker_threads`-based sandbox + capability grants; migrate to `isolated-vm` when maturity allows.
+- **Decision:** Amended 2026-12-23: one restricted Node process per plugin instead of `worker_threads`.
 - **Alternatives:** Full trust (unsafe); OS-level sandbox (heavy).
-- **Reasons:** Balances ergonomics for plugin authors with real isolation; upgradable without breaking plugin API.
+- **Reasons:** `worker_threads` is not a security boundary. A process keeps npm packages usable and keeps secrets out of the plugin's reach.
 
 ### ADR-009 — RBAC built-in, OPA/Cedar as adapter
 - **Decision:** Ship first-party RBAC engine; expose `PolicyEngine` interface for OPA/Cedar.

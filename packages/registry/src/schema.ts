@@ -99,6 +99,7 @@ export interface PluginsTable {
   version: string;
   enabled: boolean;
   package_dir: string | null;
+  approved_manifest: Generated<string | null>;
   installed_at: Generated<Date>;
   updated_at: Generated<Date>;
 }

@@ -61,6 +61,8 @@ gains rights, `mavio trace` CLI commands, and grouping composed calls in the Ins
 
 ## Phase 4: decide before building
 
+Status 2026-12-23: the first three items are implemented on `feat/phase4`. Tenant isolation is not started. The ADRs list what is still open in each.
+
 - **Plugin sandbox (ADR-008).** Plugins are imported into the server process with full access. Needed before promoting third-party plugins.
 - **Broker events (ADR-022).** Webhooks work; no Kafka or NATS adapter is registered.
 - **stdio bridge (ADR-026)** and **resource subscriptions (ADR-028).** Not started. Build on user demand.

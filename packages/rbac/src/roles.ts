@@ -19,6 +19,7 @@ export const BUILTIN_ROLES: Role[] = [
       { action: Actions.ServerImportSubmit, scope: {}, effect: "allow" },
       { action: Actions.ServerApprove, scope: {}, effect: "allow" },
       { action: Actions.ToolInvoke, scope: {}, effect: "allow" },
+      { action: Actions.ResourceRead, scope: {}, effect: "allow" },
       { action: Actions.ConfigWrite, scope: {}, effect: "allow" },
       { action: Actions.AuditRead, scope: {}, effect: "allow" },
       { action: Actions.EventRouteSubmit, scope: {}, effect: "allow" },
@@ -37,6 +38,7 @@ export const BUILTIN_ROLES: Role[] = [
       { action: Actions.ServerImportSubmit, scope: {}, effect: "allow" },
       { action: Actions.ServerInvoke, scope: {}, effect: "allow" },
       { action: Actions.ToolInvoke, scope: {}, effect: "allow" },
+      { action: Actions.ResourceRead, scope: {}, effect: "allow" },
       { action: Actions.EventRouteSubmit, scope: {}, effect: "allow" },
       { action: Actions.SpaceAppCreate, scope: {}, effect: "allow" },
     ],
@@ -58,7 +60,10 @@ export const BUILTIN_ROLES: Role[] = [
   },
   {
     name: "tool.invoker",
-    permissions: [{ action: Actions.ToolInvoke, scope: {}, effect: "allow" }],
+    permissions: [
+      { action: Actions.ToolInvoke, scope: {}, effect: "allow" },
+      { action: Actions.ResourceRead, scope: {}, effect: "allow" },
+    ],
   },
 ];
 

@@ -351,7 +351,7 @@ export function applyInjection(
   let transport: TransportDescriptor;
   if (t.type === "stdio") {
     transport = { ...t, env: { ...(t.env ?? {}), ...(injection.env ?? {}) } };
-  } else if (t.type === "http" || t.type === "sse" || t.type === "ws" || t.type === "graphql") {
+  } else if (t.type === "http" || t.type === "sse" || t.type === "ws" || t.type === "graphql" || t.type === "streamable-http") {
     transport = { ...t, headers: { ...(t.headers ?? {}), ...(injection.headers ?? {}) } };
   } else {
     transport = t;

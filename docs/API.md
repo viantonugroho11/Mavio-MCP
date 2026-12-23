@@ -38,6 +38,15 @@ Any MCP JSON-RPC frame.
 
 Optional query `?sid=<uuid>` fans the response onto an existing SSE session; HTTP responds `202` with an empty body.
 
+`initialize` opens a Streamable HTTP session and returns its id in `Mcp-Session-Id`. Only the principal that opened a session can use it; others
+get `404`. Notifications such as `notifications/initialized` get `202` without a body.
+
+#### Resources
+
+`resources/list` and `resources/read` cover the MCP servers for which an administrator turned resources on. URIs have the form `mavio://{server}/{encoded upstream uri}`.
+Within a session, `resources/subscribe` and `resources/unsubscribe` follow a resource; `notifications/resources/updated` arrives on `GET /mcp`.
+A session can follow 100 resources. Reading and following need `resource:read`. Space apps cannot use resources.
+
 ### `GET /mcp/sse`
 
 Server-Sent Events. First frame is always:
@@ -72,6 +81,9 @@ Full-duplex. Client sends JSON-RPC frames; server writes correlated responses. 1
 | GET | `/api/servers/:id/snapshots` | `server:read` | — |
 
 ---
+
+`PUT /api/servers/:id/resources` (`server:admin`) with `{ enabled, pollSeconds? }` offers the resources of a stdio, SSE, WebSocket or Streamable HTTP
+MCP server to clients. `pollSeconds` (default 30, minimum 5) is how often to look for changes when the server cannot announce them.
 
 ## Per-user credentials
 
@@ -132,6 +144,25 @@ see [UPSTREAM_AUTH.md](UPSTREAM_AUTH.md). The web console exposes it on every im
 
 ---
 
+## Event routes
+
+A route runs a tool for each incoming event, as the principal it names. It works once approved.
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| POST | `/api/events/routes` | `event:route.submit` | Create or replace a route. Replacing it takes its approval away. |
+| POST | `/api/events/routes/:id/approve` | `event:route.approve` | — |
+| POST | `/api/events/routes/:id/reject` | `event:route.approve` | `{ reason? }` |
+| POST | `/api/events/:id` | the route's `auth` | Webhook endpoint. Webhook routes only. |
+
+`sourceType` is `webhook`, `kafka` or `nats`. The last two need the broker in [`events`](CONFIGURATION.md) and
+`match: { topic, filter? }`. `filter` is a list of `path=value` conditions that must all hold, such as `type=order.created,data.region=eu`;
+other messages are skipped. Reading starts with messages sent after approval.
+
+A message whose tool call fails is not sent again, since the tool may have done its work; look for it in the audit log. It is tried again
+only when the tool did not run, for example because the server is rate limited. Later messages wait meanwhile. A crash can
+make a message run twice, so use tools that tolerate it.
+
 ## Router (data-plane admin)
 
 | Method | Path | Purpose |
@@ -158,7 +189,7 @@ see [UPSTREAM_AUTH.md](UPSTREAM_AUTH.md). The web console exposes it on every im
 | Method | Path | Guard | Notes |
 |---|---|---|---|
 | GET | `/api/rbac/principals` | `workspace:admin` | — |
-| POST | `/api/rbac/principals` | `workspace:admin` | `{ type, name, workspaceId }` |
+| POST | `/api/rbac/principals` | `workspace:admin` | `{ id, type, displayName, workspaceId }` |
 | POST | `/api/rbac/principals/:id/keys` | `workspace:admin` | Returns `{ apiKey }` once. Store it. |
 | GET | `/api/rbac/roles` | `workspace:admin` | Builtin + custom roles |
 | GET | `/api/rbac/assignments` | `workspace:admin` | — |
@@ -187,9 +218,12 @@ see [UPSTREAM_AUTH.md](UPSTREAM_AUTH.md). The web console exposes it on every im
 
 | Method | Path | Guard | Notes |
 |---|---|---|---|
-| GET | `/api/plugins` | `plugin:install` | Loaded + persisted state |
-| POST | `/api/plugins/:name/enable` | `plugin:install` | — |
+| GET | `/api/plugins` | `plugin:install` | Each plugin's status, permissions and last error |
+| POST | `/api/plugins/:name/enable` | `plugin:install` | Approves the installed version and its permissions, then starts it |
 | POST | `/api/plugins/:name/disable` | `plugin:install` | — |
+
+A plugin whose version or permissions changed shows `needs_approval` and does not run until it is enabled again.
+`POST /api/imports/plugin` (`server:import.submit`) with `{ id, workspaceId, projectId, importer, input }` imports through a plugin. The plugin runs when the import is approved.
 
 ## Marketplace
 

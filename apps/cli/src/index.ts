@@ -8,6 +8,7 @@ import { registerServers } from "./commands/servers.js";
 import { registerRbac } from "./commands/rbac.js";
 import { registerPlugin } from "./commands/plugin.js";
 import { registerUpstream } from "./commands/upstream.js";
+import { registerBridge } from "./commands/bridge.js";
 import { registerStack } from "./commands/stack.js";
 import { loadHomeEnvSync } from "./home.js";
 import { CLI_VERSION } from "./version.js";
@@ -30,6 +31,7 @@ registerServers(program);
 registerRbac(program);
 registerPlugin(program);
 registerUpstream(program);
+registerBridge(program);
 
 program.parseAsync(process.argv).catch((err) => {
   console.error(kleur.red("error:"), err instanceof Error ? err.message : err);

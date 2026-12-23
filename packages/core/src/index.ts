@@ -10,6 +10,11 @@ export interface StdioTransportDescriptor {
   args?: string[];
   env?: Record<string, string>;
   cwd?: string;
+  /**
+   * Who may share the running process (ADR-026). `per-session` (default): one
+   * MCP session. `shared`: everyone; only for servers that keep no state.
+   */
+  mode?: "per-session" | "shared";
 }
 
 export interface HttpTransportDescriptor {
@@ -123,7 +128,7 @@ export interface ServerDescriptor {
   projectId: ProjectId;
   name: string;
   transport: TransportDescriptor;
-  sourceType: "openapi" | "sql" | "graphql" | "mcp" | "native" | "builtin" | "mongodb" | "redis" | "kafka";
+  sourceType: "openapi" | "sql" | "graphql" | "mcp" | "native" | "builtin" | "mongodb" | "redis" | "kafka" | "plugin";
   tags?: string[];
   version?: string;
   metadata?: Record<string, unknown>;

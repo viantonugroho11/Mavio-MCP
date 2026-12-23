@@ -18,6 +18,7 @@
     "@mavio/builtin": "workspace:*",
     "@mavio/config": "workspace:*",
     "@mavio/core": "workspace:*",
+    "@mavio/event-adapters": "workspace:*",
     "@mavio/import-graphql": "workspace:*",
     "@mavio/import-mcp": "workspace:*",
     "@mavio/import-openapi": "workspace:*",

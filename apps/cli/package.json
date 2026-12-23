@@ -34,6 +34,7 @@
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rimraf dist",
+    "test": "vitest run src",
     "prepublishOnly": "tsup"
   },
   "devDependencies": {
@@ -42,12 +43,14 @@
     "@mavio/import-openapi": "workspace:*",
     "@mavio/rbac": "workspace:*",
     "@mavio/registry": "workspace:*",
+    "@mavio/transport": "workspace:*",
     "commander": "^15.1.0",
     "kleur": "^4.1.5",
     "rimraf": "^6.1.4",
     "tsup": "^9.0.0",
     "typescript": "^7.0.2",
     "undici": "^8.14.1",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
 }

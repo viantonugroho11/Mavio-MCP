@@ -10,6 +10,7 @@ import { importSql, SQL_DIALECTS, type SqlDialect } from "@mavio/import-sql";
 import { importKafka, importMongo, importRedis } from "@mavio/import-nosql";
 import { importGraphql } from "@mavio/import-graphql";
 import { importMcp } from "@mavio/import-mcp";
+import type { PluginManager } from "@mavio/plugin";
 import { MavioMetrics } from "@mavio/observability";
 import { REGISTRY, TRANSPORT_MANAGER } from "./registry.module.js";
 import { ApiKeyGuard } from "./auth.guard.js";
@@ -17,6 +18,7 @@ import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { RouterService } from "./router.service.js";
 import { METRICS } from "./observability.module.js";
 import { AuditService } from "./audit.module.js";
+import { PLUGIN_MANAGER } from "./plugin.module.js";
 
 interface ImportOpenApiBody {
   id: string;
@@ -106,6 +108,20 @@ interface ImportMcpBody {
   userCredential?: UserCredentialSpec;
 }
 
+interface ImportPluginBody {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  /** An importer that an enabled plugin contributes. */
+  importer: string;
+  /** Passed to the importer as is. */
+  input?: unknown;
+  tags?: string[];
+  upstreamOAuthProvider?: string;
+  /** Each user supplies their own key for this server (see UserCredentialSpec). */
+  userCredential?: UserCredentialSpec;
+}
+
 function metadataFor(body: {
   upstreamOAuthProvider?: string;
   userCredential?: UserCredentialSpec;
@@ -125,6 +141,7 @@ export class ImportsController {
     @Inject(METRICS) private readonly metrics: MavioMetrics,
     private readonly router: RouterService,
     private readonly audit: AuditService,
+    @Inject(PLUGIN_MANAGER) private readonly plugins: PluginManager,
   ) {}
 
   private async trackImport<T>(kind: string, req: Request | undefined, resourceId: string, fn: () => Promise<T>): Promise<T> {
@@ -330,9 +347,39 @@ export class ImportsController {
     });
   }
 
+  /** An importer from a plugin (ADR-008). Like the others, it runs only once an administrator approves. */
+  @Post("plugin")
+  @RequirePermission(Actions.ServerImportSubmit)
+  async importPlugin(
+    @Body() body: ImportPluginBody,
+    @Req() req: Request,
+  ): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
+    if (!this.plugins.importers().includes(body.importer)) {
+      throw new BadRequestException(`no enabled plugin has an importer named ${String(body.importer)}`);
+    }
+    return this.trackImport("plugin", req, body.id, async () => {
+      const submitted = await this.registry.register({
+        id: body.id,
+        workspaceId: body.workspaceId,
+        projectId: body.projectId,
+        name: body.id,
+        sourceType: "plugin",
+        transport: { type: "http", baseUrl: "" },
+        tags: body.tags,
+        metadata: { ...(metadataFor(body) ?? {}), importSpec: { kind: "plugin", body } },
+        submittedBy: this.principalOf(req)?.id,
+      });
+      return {
+        ok: true as const,
+        approvalStatus: submitted.approvalStatus ?? "pending",
+        snapshotDeferred: true as const,
+      };
+    });
+  }
+
   private async runBlueprint(
     kind: string,
-    body: ImportOpenApiBody | ImportSqlBody | ImportGraphqlBody | ImportMcpBody | ImportNosqlBody,
+    body: ImportOpenApiBody | ImportSqlBody | ImportGraphqlBody | ImportMcpBody | ImportNosqlBody | ImportPluginBody,
   ): Promise<{
     serverName: string;
     serverVersion: string;
@@ -422,6 +469,11 @@ export class ImportsController {
         capabilities: bp.capabilities as never,
         toolCount: bp.tools.length,
       };
+    }
+    if (kind === "plugin") {
+      const b = body as ImportPluginBody;
+      const bp = await this.plugins.runImporter(b.importer, b.input);
+      return { ...bp, toolCount: bp.capabilities.tools?.length ?? 0, capabilities: { ...bp.capabilities, tools: bp.capabilities.tools ?? [] } };
     }
     throw new Error(`unknown import kind: ${kind}`);
   }

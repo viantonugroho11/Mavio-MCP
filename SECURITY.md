@@ -41,11 +41,16 @@ Assumptions:
 
 - Postgres and Redis are on a trusted network. Do **not** expose them to the internet.
 - The reverse proxy in front of the server (in production) is trusted. Setting `MAVIO_TRUSTED_PROXY_ENABLED=1` without a validating proxy is a **critical misconfiguration** — anyone could set `X-Auth-Subject` and impersonate a user.
-- Plugins run in the host process. Signed marketplace + semver gating narrows the surface but is not full isolation. Isolated-VM sandbox is the Phase 5 hardening step.
+- Plugins are code you chose to trust. Each runs in its own Node process that cannot write files, start programs or see Mavio's
+  environment, and needs an administrator's approval for its version and permissions. Node does not consider this a sandbox
+  against hostile code, and on Node 24 the `network` permission is shown but not enforced.
+- Middleware runs only while its plugin is enabled. After an upgrade that changes the plugin, calls run **without** it until an administrator
+  enables it again; the server logs a warning. Do not rely on a plugin alone for a control that must never lapse.
+- Stdio servers run as the same user as Mavio and can read the same files. They do not receive Mavio's environment.
 
 ## Known deferrals (tracked)
 
-- **Plugin sandboxing**: Phase 5 — isolated-vm workers.
+- **Plugins**: block network access without the `network` permission, once Node supports it.
 - **npm supply-chain**: current dependabot advisory list on `main`. Merge queue must clear high/critical before release.
 
 ## Hardening checklist for production
