@@ -4,6 +4,10 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.13.1] — 2026-12-23
+
+Security release. Upgrade if anyone else can reach your server.
+
 ### Security
 - **Anonymous tool calls on `/mcp` are rejected.** A missing or invalid credential on `POST /mcp`
   or `/mcp/ws` was treated as "no principal", and the router allowed those calls, even with

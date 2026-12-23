@@ -32,7 +32,9 @@ pnpm --filter @mavio/web dev                        # http://localhost:3000
 **Smoke test:**
 
 ```bash
+KEY=$MAVIO_ADMIN_API_KEY
 curl -s -X POST http://localhost:4000/mcp \
+  -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}' | jq
 ```

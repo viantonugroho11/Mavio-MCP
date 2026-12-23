@@ -22,11 +22,13 @@ curl -s http://localhost:4000/api/servers -H "authorization: Bearer $KEY" | jq
 
 # 3. List tools via MCP
 curl -s -X POST http://localhost:4000/mcp \
+  -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '.result.tools[0:3]'
 
 # 4. Call a tool
 curl -s -X POST http://localhost:4000/mcp \
+  -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' \
   -d '{
     "jsonrpc":"2.0","id":2,"method":"tools/call",
@@ -80,12 +82,13 @@ Classic MCP HTTP+SSE client:
 
 ```bash
 # Terminal 1: subscribe
-curl -N -H 'accept: text/event-stream' http://localhost:4000/mcp/sse
+curl -N -H "authorization: Bearer $KEY" -H 'accept: text/event-stream' http://localhost:4000/mcp/sse
 
 # You'll see: event: endpoint\ndata: /mcp?sid=<uuid>
 
 # Terminal 2: POST correlated frames back
 curl -X POST "http://localhost:4000/mcp?sid=<uuid>" \
+  -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
@@ -93,7 +96,7 @@ curl -X POST "http://localhost:4000/mcp?sid=<uuid>" \
 WebSocket (single duplex socket):
 
 ```bash
-websocat ws://localhost:4000/mcp/ws
+websocat -H "authorization: Bearer $KEY" ws://localhost:4000/mcp/ws
 # then paste JSON-RPC frames one per line
 ```
 
