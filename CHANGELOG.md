@@ -4,6 +4,8 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-23
+
 ### Upgrade notes
 - **Space apps can lose access.** An app now needs admin clearance to run destructive tools even with tokens it already has, and
   is held to its scopes when the user is an administrator. Hosted Spaces are held to the app's `allowedScopes`; add the
