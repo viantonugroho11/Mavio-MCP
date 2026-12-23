@@ -9,6 +9,16 @@ interface Store {
   submitted: Map<string, { submittedBy?: string; approvalStatus: string }>;
 }
 
+const plugins = {
+  importers: () => ["crm"],
+  runImporter: vi.fn(async () => ({
+    serverName: "crm",
+    serverVersion: "1",
+    transport: { type: "http", baseUrl: "https://crm.test" },
+    capabilities: { tools: [{ name: "find", inputSchema: {} }] },
+  })),
+};
+
 function makeController(store: Store): ImportsController {
   const stored = new Map<string, ServerDescriptor>();
   const registry = {
@@ -64,7 +74,7 @@ function makeController(store: Store): ImportsController {
   const metrics = { importerRuns: { inc: vi.fn() } } as never;
   const router = { invalidate: vi.fn(async () => undefined) } as never;
   const audit = { logFromRequest: vi.fn() } as never;
-  return new ImportsController(registry as never, transports, metrics, router, audit);
+  return new ImportsController(registry as never, transports, metrics, router, audit, plugins as never);
 }
 
 function req(principalId?: string): Request {
@@ -75,6 +85,21 @@ function req(principalId?: string): Request {
 }
 
 describe("ImportsController approval flow", () => {
+  it("runs a plugin importer only at approval", async () => {
+    const store: Store = { approved: new Set(), rejected: new Map(), submitted: new Map() };
+    const c = makeController(store);
+    const body = { id: "crm1", workspaceId: "w", projectId: "p", importer: "crm", input: { region: "eu" } };
+    await c.importPlugin(body, req("dev"));
+    expect(plugins.runImporter).not.toHaveBeenCalled();
+    expect(await c.approve("crm1", req("admin"))).toMatchObject({ ok: true, toolCount: 1, serverName: "crm" });
+    expect(plugins.runImporter).toHaveBeenCalledWith("crm", { region: "eu" });
+  });
+
+  it("refuses an importer no enabled plugin has", async () => {
+    const c = makeController({ approved: new Set(), rejected: new Map(), submitted: new Map() });
+    await expect(c.importPlugin({ id: "x", workspaceId: "w", projectId: "p", importer: "nope" }, req("dev"))).rejects.toThrow("nope");
+  });
+
   it("approve runs deferred blueprint + marks server approved", async () => {
     const store: Store = { approved: new Set(), rejected: new Map(), submitted: new Map() };
     const ctl = makeController(store);

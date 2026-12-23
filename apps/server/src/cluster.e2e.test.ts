@@ -168,6 +168,46 @@ describe.skipIf(!pgUrl || !redisUrl)("two replicas", () => {
     expect(await res.text()).toContain("fast");
   });
 
+  it("sends a resource update to a stream on the other replica", async () => {
+    const watched = `files-${run}`;
+    const file = join(dir, "watched.txt");
+    await writeFile(file, "one");
+    const server = `
+      const fs = require("node:fs");
+      const out = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (l) => {
+        const { id, method, params } = JSON.parse(l);
+        if (id === undefined) return;
+        if (method === "resources/subscribe")
+          fs.watchFile(process.argv[1], { interval: 50 }, () => out({ method: "notifications/resources/updated", params }));
+        if (method === "resources/list") return out({ id, result: { resources: [{ uri: "file://w", name: "w" }] } });
+        if (method === "resources/read") return out({ id, result: { contents: [{ uri: params.uri, text: fs.readFileSync(process.argv[1], "utf8") }] } });
+        out({ id, result: {} });
+      });`;
+    await api(a, "POST", "/api/servers", {
+      id: watched, workspaceId: "default", projectId: "sandbox", name: watched, version: "1", sourceType: "native",
+      transport: { type: "stdio", command: process.execPath, args: ["-e", server, file] },
+    });
+    const sid = await initialize(a);
+    const json = async (r: Replica, method: string, params: unknown): Promise<any> => (await rpc(r, method, params, sid)).json();
+    expect((await json(a, "resources/list", {})).result.resources).toEqual([]);
+    await api(a, "PUT", `/api/servers/${watched}/resources`, { enabled: true });
+    const [{ uri }] = (await json(b, "resources/list", {})).result.resources;
+    expect(await json(a, "resources/subscribe", { uri })).toMatchObject({ result: {} });
+
+    const abort = new AbortController();
+    const stream = await fetch(`${b.url}/mcp`, { headers: { ...admin, "mcp-session-id": sid }, signal: abort.signal });
+    let text = "";
+    void (async () => {
+      for await (const chunk of stream.body!) text += Buffer.from(chunk).toString();
+    })().catch(() => undefined);
+    await writeFile(file, "two");
+    await expect.poll(() => text, { timeout: 15_000 }).toContain("notifications/resources/updated");
+    expect(text).toContain(uri);
+    abort.abort();
+    expect((await json(b, "resources/read", { uri })).result.contents[0].text).toBe("two");
+  }, 30_000);
+
   it("lets the client retry on the survivor when a replica dies mid-call", async () => {
     const sid = await initialize(a);
     const started = new Promise<void>((r) => (slowStarted = r));

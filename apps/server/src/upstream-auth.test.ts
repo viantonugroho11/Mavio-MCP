@@ -33,11 +33,12 @@ describe("applyInjection", () => {
     });
   });
 
-  it("overlays headers onto sse / ws / graphql", () => {
+  it("overlays headers onto every other HTTP transport", () => {
     for (const t of [
       { type: "sse" as const, url: "http://x" },
       { type: "ws" as const, url: "ws://x" },
       { type: "graphql" as const, endpoint: "http://x" },
+      { type: "streamable-http" as const, url: "http://x" },
     ]) {
       const d = base(t);
       const out = applyInjection(d, { headers: { authorization: "Bearer T" } });

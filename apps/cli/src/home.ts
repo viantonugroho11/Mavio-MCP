@@ -57,12 +57,17 @@ export async function writeHomeEnv(env: EnvMap): Promise<void> {
   await chmod(paths.env(), 0o600);
 }
 
+/** Names set by `loadHomeEnvSync`, as opposed to the user's shell. */
+export const homeEnvKeys = new Set<string>();
+
 /** Load `~/.mavio/.env` into `process.env` without overriding what is already set. */
 export function loadHomeEnvSync(): void {
   try {
     const env = parseEnv(readFileSync(paths.env(), "utf8"));
     for (const [k, v] of Object.entries(env)) {
-      if (process.env[k] === undefined) process.env[k] = v;
+      if (process.env[k] !== undefined) continue;
+      process.env[k] = v;
+      homeEnvKeys.add(k);
     }
   } catch {
     // no home yet

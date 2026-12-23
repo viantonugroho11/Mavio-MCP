@@ -7,6 +7,7 @@ import { McpAuthGuard } from "./mcp-auth.guard.js";
 import { SseSessionRegistry } from "./sse.registry.js";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
 import { McpSessionStore } from "./mcp-session.store.js";
+import { needsNoReply } from "./mcp-rpc.js";
 
 @Controller("mcp")
 @UseGuards(McpAuthGuard)
@@ -32,11 +33,15 @@ export class RouterController {
 
     // Streamable HTTP: session header present
     if (streamableSid) {
-      if (!(await this.streamable.has(streamableSid))) {
+      if (!(await this.streamable.ownedBy(streamableSid, principal?.id))) {
         res.status(404).end();
         return;
       }
       this.streamable.touch(streamableSid);
+      if (needsNoReply(frame)) {
+        res.status(202).end();
+        return;
+      }
       const response = await this.router.handle(frame, principal, streamableSid);
       if (accept.includes("text/event-stream")) {
         res.setHeader("content-type", "text/event-stream");
@@ -53,9 +58,14 @@ export class RouterController {
       return response;
     }
 
+    if (needsNoReply(frame)) {
+      res.status(202).end();
+      return;
+    }
+
     // Streamable HTTP: initialize (creates session)
     if (!sid && frame.method === "initialize") {
-      const newSid = await this.streamable.create();
+      const newSid = await this.streamable.create(principal?.id);
       this.mcpSessions.register(newSid, "streamable-http", principal?.id ?? null);
       const response = await this.router.handle(frame, principal, newSid);
       res.setHeader("mcp-session-id", newSid);

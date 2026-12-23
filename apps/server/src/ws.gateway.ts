@@ -5,6 +5,7 @@ import type { MCPFrame, Principal } from "@mavio/core";
 import type { RbacRepository, SpaceRepository } from "@mavio/registry";
 import type { Request } from "express";
 import { RouterService } from "./router.service.js";
+import { needsNoReply } from "./mcp-rpc.js";
 import { resolvePrincipalFromRequest } from "./principal-resolver.js";
 import { ambientAccess } from "./auth-mode.js";
 import { isTrustedOrigin, trustedOrigins } from "./csrf.middleware.js";
@@ -55,6 +56,7 @@ export function attachWsGateway(
       } catch {
         return; // ignore malformed
       }
+      if (needsNoReply(frame)) return;
       try {
         const response = await router.handle(frame, principal);
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(response));

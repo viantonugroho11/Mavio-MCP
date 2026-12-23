@@ -1,6 +1,6 @@
 # ADR-026: Transport bridge — modernize legacy MCP upstreams
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-04
 **Deciders:** Platform Architecture, DevEx
 **Depends on:** ADR-023, Phase 3c (MCP mirror)
@@ -50,10 +50,16 @@ otherwise, with an idle reaper.
 - The marketplace (Phase 4f) can list stdio servers installable "as HTTP".
 
 ## Implementation status (2026-12-23)
-Not started. `import-mcp` can already use stdio upstreams; the bridge command and process pool are open.
+Built, with these choices:
+
+- The default is `per-session` for every server. `shared` has to be set with `transport.mode`, since Mavio cannot know
+  that a server keeps no state. Processes with different credentials are never shared.
+- A stdio server no longer inherits Mavio's environment, which held the admin key and vault keys.
+- `mavio bridge` runs in the CLI without a Mavio server, database or Redis.
+- CPU and memory limits are left to the container.
 
 ## Action Items
-1. Audit import-mcp upstream adapters; fill the stdio pool + lifecycle gaps.
-2. `mavio bridge` CLI command.
-3. E2E matrix: {stdio, sse, streamable} upstream × {sse, streamable} downstream.
-4. Docs page: "Expose a stdio MCP server over HTTP in 1 minute".
+1. [x] Stdio pool: reuse, idle stop, restart with backoff, stderr in the log.
+2. [x] `mavio bridge` CLI command.
+3. [ ] E2E matrix: {stdio, sse, streamable} upstream × {sse, streamable} downstream. Each side is tested on its own.
+4. [x] Docs: see `mavio bridge` in `docs/CLI.md`.

@@ -1,6 +1,6 @@
 # ADR-028: Resource subscription fan-out over Streamable HTTP
 
-**Status:** Proposed
+**Status:** Accepted (partially implemented)
 **Date:** 2026-10-04
 **Deciders:** Platform Architecture
 **Depends on:** ADR-022 (egress bus), ADR-023, ADR-027
@@ -47,10 +47,25 @@ varies per principal must be keyed `(uri, principalId)`.
 - Delivery to disconnected sessions relies on ADR-024 replay.
 
 ## Implementation status (2026-12-23)
-Not started. The router does not handle `resources/subscribe`.
+Built for upstream MCP servers. Resources of OpenAPI, SQL and GraphQL imports are not.
+
+- An administrator turns resources on per server. Reading needs the new `resource:read` permission. Space apps cannot read resources.
+- Upstream URIs appear as `mavio://{server}/{encoded uri}`.
+- Subscriptions are kept in Redis. One replica at a time watches a resource, holding a 30-second lease. It uses
+  `resources/subscribe` on stdio, SSE and WebSocket servers that support it, and polls otherwise. Streamable HTTP servers are always polled.
+- A hash of the last content lets the next replica report a change made while nobody was watching. An update can
+  be sent twice, but the notification carries only the URI.
+- When credentials are per user, each user has their own watch.
+- Updates go straight to the session's Streamable HTTP stream (ADR-024, ADR-027), not through the ADR-022 bus.
+- A session can now be used only by the principal that opened it.
+
+A stdio server in `per-session` mode gets a separate process for watching, so changes it keeps in its own memory are not seen. Use `shared` for such servers.
 
 ## Action Items
-1. Implement `resources/subscribe`/`unsubscribe` in the router.
-2. Subscription registry on top of the ADR-027 store.
-3. Polling shim with change detection.
-4. Wire into ADR-022 egress bus; E2E with 2 replicas.
+1. [x] Implement `resources/subscribe`/`unsubscribe` in the router.
+2. [x] Subscription registry on top of the ADR-027 store.
+3. [x] Polling with change detection.
+4. [x] E2E with 2 replicas.
+5. [ ] Resources for OpenAPI, SQL and GraphQL imports.
+6. [ ] Let a webhook mark a resource as updated.
+7. [ ] `resources/templates/list` (returns an empty list) and `list_changed`.

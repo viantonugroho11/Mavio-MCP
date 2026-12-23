@@ -6,10 +6,12 @@ export interface StreamableSessionMetadata {
   sessionId: string;
   createdAt: number;
   lastSeenAt: number;
+  /** Who opened the session; absent on sessions from before v1.15. */
+  principalId?: string;
 }
 
 export interface StreamableSessionStore {
-  create(sessionId?: string): Promise<string>;
+  create(sessionId?: string, principalId?: string): Promise<string>;
   has(sessionId: string): Promise<boolean>;
   touch(sessionId: string): Promise<boolean>;
   get(sessionId: string): Promise<StreamableSessionMetadata | undefined>;
@@ -21,10 +23,10 @@ export interface StreamableSessionStore {
 export class MemoryStreamableSessionStore implements StreamableSessionStore {
   private readonly sessions = new Map<string, StreamableSessionMetadata>();
 
-  async create(sessionId?: string): Promise<string> {
+  async create(sessionId?: string, principalId?: string): Promise<string> {
     const id = sessionId ?? randomUUID();
     const now = Date.now();
-    this.sessions.set(id, { sessionId: id, createdAt: now, lastSeenAt: now });
+    this.sessions.set(id, { sessionId: id, createdAt: now, lastSeenAt: now, principalId });
     return id;
   }
 

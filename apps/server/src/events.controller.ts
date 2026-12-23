@@ -22,6 +22,7 @@ import {
   type CreateEventRouteInput,
   type EventRoute,
   type EventSourceType,
+  type StreamMatch,
 } from "@mavio/registry";
 import { EVENT_ROUTE_REPO } from "./registry.module.js";
 import { ApiKeyGuard } from "./auth.guard.js";
@@ -29,6 +30,9 @@ import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { AuditService } from "./audit.module.js";
 import { verifyIngressAuth } from "./event-bridge.util.js";
 import { EventDispatcherService } from "./event-dispatcher.service.js";
+import { EventBridgeSupervisor } from "./event-bridge.supervisor.js";
+import { CONSUMER_FACTORIES, type ConsumerFactories } from "./event-consumer.js";
+import { parseFilter } from "./event-filter.js";
 
 interface CreateRouteBody {
   id: string;
@@ -61,17 +65,22 @@ export class EventsController {
     @Inject(EVENT_ROUTE_REPO) private readonly routes: EventRouteRepository,
     private readonly audit: AuditService,
     private readonly dispatcher: EventDispatcherService,
+    private readonly supervisor: EventBridgeSupervisor,
+    @Inject(CONSUMER_FACTORIES) private readonly factories: ConsumerFactories,
   ) {}
 
   @Post("routes")
   @UseGuards(ApiKeyGuard, RbacGuard)
   @RequirePermission(Actions.EventRouteSubmit)
   async submit(@Body() body: CreateRouteBody, @Req() req: Request): Promise<EventRoute> {
+    this.checkSource(body);
     const principal = (req as Request & { principal?: Principal }).principal;
     const route = await this.routes.create({
       ...body,
       submittedBy: principal?.id,
     });
+    // Editing a route takes its approval away, so a running consumer has to stop.
+    await this.supervisor.routesChanged();
     this.audit.logFromRequest(req as Request & { principal?: Principal }, {
       action: "event.route.submit",
       resource: { route: route.id },
@@ -79,6 +88,20 @@ export class EventsController {
       metadata: { sourceType: route.sourceType, target: route.mcpTarget },
     });
     return route;
+  }
+
+  private checkSource(body: CreateRouteBody): void {
+    if (body.sourceType === "webhook") return;
+    if (!this.factories.has(body.sourceType)) {
+      throw new BadRequestException(`sourceType ${String(body.sourceType)} needs events.${String(body.sourceType)} in mavio.config.yaml`);
+    }
+    const match = body.match as StreamMatch | undefined;
+    if (typeof match?.topic !== "string" || !match.topic.trim()) throw new BadRequestException("match.topic is required");
+    try {
+      parseFilter(match.filter);
+    } catch (err) {
+      throw new BadRequestException((err as Error).message);
+    }
   }
 
   @Get("routes")
@@ -98,6 +121,7 @@ export class EventsController {
     const approver =
       (req as Request & { principal?: Principal }).principal?.id ?? "unknown";
     const route = await this.routes.approve(id, approver);
+    await this.supervisor.routesChanged();
     this.audit.logFromRequest(req as Request & { principal?: Principal }, {
       action: "event.route.approve",
       resource: { route: id },
@@ -118,6 +142,7 @@ export class EventsController {
     const approver =
       (req as Request & { principal?: Principal }).principal?.id ?? "unknown";
     const route = await this.routes.reject(id, approver, body.reason ?? "");
+    await this.supervisor.routesChanged();
     this.audit.logFromRequest(req as Request & { principal?: Principal }, {
       action: "event.route.reject",
       resource: { route: id },
@@ -148,6 +173,9 @@ export class EventsController {
       if (err instanceof NotFoundError) throw new BadRequestException(err.message);
       throw err;
     }
+
+    // Broker routes have no HTTP signature to check: over HTTP anyone could run their tool.
+    if (route.sourceType !== "webhook") throw new BadRequestException(`route ${id} is not a webhook route`);
 
     const rawBody =
       (req as Request & { rawBody?: Buffer }).rawBody ??

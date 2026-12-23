@@ -70,14 +70,20 @@ export class StreamableHttpSessionRegistry implements OnModuleInit, OnModuleDest
     return local;
   }
 
-  async create(): Promise<string> {
-    const sessionId = await this.sessionStore.create();
+  async create(principalId?: string): Promise<string> {
+    const sessionId = await this.sessionStore.create(undefined, principalId);
     this.localState.set(sessionId, { pushStream: null, pendingNotifications: [] });
     return sessionId;
   }
 
   async has(sessionId: string): Promise<boolean> {
     return this.sessionStore.has(sessionId);
+  }
+
+  /** Whether the session exists and this principal opened it: an id alone does not give access. */
+  async ownedBy(sessionId: string, principalId: string | undefined): Promise<boolean> {
+    const session = await this.sessionStore.get(sessionId);
+    return session !== undefined && (session.principalId === undefined || session.principalId === principalId);
   }
 
   touch(sessionId: string): void {
@@ -152,7 +158,7 @@ export class StreamableHttpSessionRegistry implements OnModuleInit, OnModuleDest
   async pushNotification(sessionId: string, frame: MCPFrame): Promise<boolean> {
     const exists = await this.sessionStore.has(sessionId);
     if (!exists) return false;
-    void this.sessionStore.touch(sessionId).catch(() => undefined);
+    // No touch: only the client keeps its session alive, or one that left would never expire.
 
     const data = JSON.stringify(frame);
     const eventId = await this.store.append(sessionId, StreamableHttpSessionRegistry.PUSH_STREAM, data);

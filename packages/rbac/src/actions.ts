@@ -9,6 +9,7 @@ export const Actions = {
   ServerImportSubmit: "server:import.submit",
   ServerApprove: "server:approve",
   ToolInvoke: "tool:invoke",
+  ResourceRead: "resource:read",
   PluginInstall: "plugin:install",
   ConfigWrite: "config:write",
   AuditRead: "audit:read",

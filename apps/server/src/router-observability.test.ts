@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MavioMetrics } from "@mavio/observability";
+import { PluginError } from "@mavio/plugin";
 import type { Principal } from "@mavio/core";
 import { McpSessionStore } from "./mcp-session.store.js";
 import { RouterService } from "./router.service.js";
@@ -34,7 +35,7 @@ const viaApp = (scopes: string[], maxEffect = "write"): Principal => ({
   attributes: { space: { appId: "app1", grantId: "g1", scopes, maxEffect, appActive: true } },
 });
 
-function build(over: { url?: string; trace?: boolean; router?: Record<string, unknown> } = {}) {
+function build(over: { url?: string; trace?: boolean; router?: Record<string, unknown>; intercept?: (call: any, next: any) => any } = {}) {
   const descriptor = {
     id: "pets", workspaceId: "default", name: "Pets", sourceType: "openapi", approvalStatus: "approved",
     transport: { type: "http", baseUrl: over.url ?? baseUrl }, metadata: { trace: { enabled: over.trace ?? false } },
@@ -55,6 +56,9 @@ function build(over: { url?: string; trace?: boolean; router?: Record<string, un
     { resolveForDispatch: async () => ({ kind: "skip" }), connectionStatus: async () => ({ connected: true, providerId: null }) } as any,
     { insert: async (t: unknown) => void traces.push(t) } as any,
     sessions,
+    { intercepts: over.intercept !== undefined, intercept: (call: any, next: any) => over.intercept!(call, (args?: any) => next(args ?? call.arguments)) } as any,
+    { mayRead: async () => true } as any,
+    {} as any,
   );
   return { router, metrics, audit, traces, sessions, can };
 }
@@ -98,6 +102,47 @@ describe("Space attribution (ADR-030)", () => {
     const { router, can } = build();
     await router.invokeAndReturn("pets.drop", {}, { ...admin, scopes: [] });
     expect(can).toHaveBeenCalledWith(expect.anything(), "tool:invoke", expect.objectContaining({ tool: "drop", effect: "destructive" }));
+  });
+});
+
+describe("plugin middleware (ADR-008)", () => {
+  it("sees allowed calls only, and never the credentials", async () => {
+    const intercept = vi.fn((call: any, next: any) => next({ ...call.arguments, id: 2 }));
+    const { router } = build({ intercept });
+    expect((await router.invokeAndReturn("pets.get", { id: 1 }, viaApp(["server:other"]))).error.code).toBe(-32003);
+    expect(intercept).not.toHaveBeenCalled();
+    expect((await router.invokeAndReturn("pets.get", { id: 1 }, admin)).result.isError).toBe(false);
+    expect(intercept.mock.calls[0]![0]).toEqual({ server: "pets", tool: "get", arguments: { id: 1 }, principal: { id: "admin", type: "service" } });
+  });
+
+  it("gives the caller the changed result, and says so in the trace", async () => {
+    const { router, traces } = build({
+      trace: true,
+      intercept: async (_c, next) => ({ ...(await next()), result: { name: "***" } }),
+    });
+    expect((await router.invokeAndReturn("pets.get", { id: 1 }, admin)).result.content[0].text).toBe('{"name":"***"}');
+    expect(traces[0]).toMatchObject({ backendResponse: { body: { name: "Rex" } }, clientResponse: { result: { name: "***" } }, failStage: null });
+  });
+
+  it("does not blame the backend for a blocked call or a broken plugin", async () => {
+    const blocked = build({ intercept: async () => ({ result: "blocked", isError: true }) });
+    expect((await blocked.router.invokeAndReturn("pets.get", { id: 1 }, admin)).result.isError).toBe(true);
+    expect(blocked.traces[0].failStage).toBe("transform_request");
+
+    let broken = true;
+    const down = build({ intercept: async (_c, next) => { if (broken) throw new PluginError("plugin x is down"); return next(); } });
+    expect((await down.router.invokeAndReturn("pets.get", { id: 1 }, admin)).error.message).toContain("plugin x is down");
+    expect(down.traces[0].failStage).toBe("transform_request");
+    expect(hits).toBe(0);
+    expect(await down.metrics.render()).not.toContain('mavio_upstream_errors_total{server="pets"');
+    // failureThreshold is 1: a failure counted against the backend would refuse this one.
+    broken = false;
+    expect((await down.router.invokeAndReturn("pets.get", { id: 1 }, admin)).result.isError).toBe(false);
+  });
+
+  it("keeps the kind of an upstream error that passed through a plugin", async () => {
+    const { router } = build({ intercept: async (_c, next) => { try { return await next(); } catch { throw new PluginError("lost"); } } });
+    expect((await router.invokeAndReturn("pets.get", {}, admin)).error.code).toBe(-32602);
   });
 });
 
@@ -152,7 +197,7 @@ describe("fail stages (ADR-020)", () => {
 
   it("treats an upstream MCP result marked isError as a backend failure", async () => {
     const { router, traces } = build();
-    router.transports = { open: async () => ({ send: async () => ({ result: { content: [], isError: true } }), close: async () => undefined }) };
+    router.transports = { acquire: async () => ({ send: async () => ({ result: { content: [], isError: true } }), close: async () => undefined }) };
     const out = await router.dispatchNativeMcp({ transport: {} }, "x", {}, {});
     expect(out.isError).toBe(true);
     expect(traces).toHaveLength(0);

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Inject, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import type { ServerCapabilities, ServerDescriptor } from "@mavio/core";
 import { Actions } from "@mavio/rbac";
@@ -8,6 +8,8 @@ import { ApiKeyGuard } from "./auth.guard.js";
 import { RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { RouterService } from "./router.service.js";
 import type { UserCredentialSpec } from "./upstream-auth.module.js";
+import { resourceSettings, type ResourceSettings } from "./resources.service.js";
+import { MIN_POLL_SECONDS } from "./resource-subscriptions.js";
 
 @Controller("api/servers")
 @UseGuards(ApiKeyGuard, RbacGuard)
@@ -71,6 +73,27 @@ export class ServersController {
     await this.registry.updateSpec(id, { metadata });
     await this.router.invalidate(id);
     return { ok: true, userCredential: enable ? body : null };
+  }
+
+  /** Offer the resources of an upstream MCP server to clients (ADR-028), or stop doing so. */
+  @Put(":id/resources")
+  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  async setResources(@Param("id") id: string, @Body() body: ResourceSettings): Promise<{ ok: true; resources: ResourceSettings | null }> {
+    if (typeof body?.enabled !== "boolean") throw new BadRequestException("enabled must be true or false");
+    const { pollSeconds } = body;
+    if (pollSeconds !== undefined && !(Number.isInteger(pollSeconds) && pollSeconds >= MIN_POLL_SECONDS && pollSeconds <= 86_400)) {
+      throw new BadRequestException(`pollSeconds must be a whole number from ${MIN_POLL_SECONDS} to 86400`);
+    }
+    const current = await this.registry.get(id);
+    const { resources: _old, ...rest } = (current.metadata ?? {}) as Record<string, unknown>;
+    const resources: ResourceSettings | null = body.enabled ? { enabled: true, ...(pollSeconds ? { pollSeconds } : {}) } : null;
+    const metadata = resources ? { ...rest, resources } : rest;
+    if (resources && !resourceSettings({ ...current, metadata })) {
+      throw new BadRequestException("only stdio, sse, ws and streamable-http MCP servers have resources");
+    }
+    await this.registry.updateSpec(id, { metadata });
+    await this.router.invalidate(id);
+    return { ok: true, resources };
   }
 
   @Delete(":id")

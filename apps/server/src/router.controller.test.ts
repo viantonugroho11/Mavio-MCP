@@ -87,6 +87,28 @@ describe("RouterController Streamable HTTP", () => {
     expect((res as any)._state.status).toBe(404);
   });
 
+  it("gives a session to nobody but the principal that opened it", async () => {
+    const as = (id: string, headers = {}) => Object.assign(mkReq(headers), { principal: { id } as any });
+    const opened = mkRes();
+    await controller.handle({ jsonrpc: "2.0", id: 1, method: "initialize" } as any, as("alice"), opened, undefined);
+    const sid = opened._state.headers["mcp-session-id"];
+    const frame = { jsonrpc: "2.0", id: 2, method: "tools/list" } as any;
+    const other = mkRes();
+    await controller.handle(frame, as("bob", { "mcp-session-id": sid }), other, undefined);
+    expect(other._state.status).toBe(404);
+    expect(await controller.handle(frame, as("alice", { "mcp-session-id": sid }), mkRes(), undefined)).toMatchObject({ id: 2 });
+  });
+
+  it.each([{ method: "notifications/initialized" }, { id: 9, result: {} }])("accepts %j without a reply", async (body) => {
+    const sid = await streamableReg.create();
+    for (const headers of [{}, { "mcp-session-id": sid }] as Record<string, string>[]) {
+      const res = mkRes();
+      expect(await controller.handle({ jsonrpc: "2.0", ...body } as any, mkReq(headers), res, undefined)).toBeUndefined();
+      expect(res._state).toMatchObject({ status: 202, ended: true });
+    }
+    expect(routerStub.handle).not.toHaveBeenCalled();
+  });
+
   it("classic ?sid= path still works", async () => {
     const sid = sseReg.register(mkRes());
     const res = mkRes();

@@ -18,13 +18,6 @@ export interface AccountProbeResult {
   error?: string;
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
-  });
-  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
-}
 import { TransportManager, type Session } from "@mavio/transport";
 import {
   CapabilityCache,
@@ -67,6 +60,12 @@ import { NosqlDispatcher } from "./nosql-dispatcher.js";
 import type { NosqlMeta } from "@mavio/import-nosql";
 import { GraphqlDispatcher } from "./graphql-dispatcher.js";
 import { AuditService } from "./audit.module.js";
+import { PluginError, type PluginManager } from "@mavio/plugin";
+import { PLUGIN_MANAGER } from "./plugin.module.js";
+import { processScope, RpcError } from "./mcp-rpc.js";
+import { withTimeout } from "./with-timeout.js";
+import { parseResourceUri, resourceSettings, ResourcesService, rpcErrorFrame } from "./resources.service.js";
+import { ResourceSubscriptions } from "./resource-subscriptions.js";
 import {
   applyInjection,
   UPSTREAM_TOKEN_SERVICE,
@@ -131,6 +130,9 @@ export class RouterService implements OnModuleInit {
     @Inject(UPSTREAM_TOKEN_SERVICE) private readonly upstream: UpstreamTokenService,
     @Inject(TRACE_REPO) private readonly traces: TraceRepository,
     private readonly mcpSessions: McpSessionStore,
+    @Inject(PLUGIN_MANAGER) private readonly plugins: PluginManager,
+    private readonly resources: ResourcesService,
+    private readonly subscriptions: ResourceSubscriptions,
   ) {
     this.traceFailures = new TraceFailureReporter(metrics);
     this.breaker = new CircuitBreaker(config.router.circuitBreaker ?? {});
@@ -145,9 +147,11 @@ export class RouterService implements OnModuleInit {
       if (event.kind === "servers" || event.kind === "server") this.searchIndex = null;
       if (event.kind === "servers") {
         void this.cache.invalidate();
+        this.transports.retire();
       } else if (event.kind === "server" && event.serverId) {
         void this.cache.invalidate(event.serverId);
         this.sql.invalidate(event.serverId);
+        this.transports.retire(event.serverId);
       }
     });
   }
@@ -155,6 +159,7 @@ export class RouterService implements OnModuleInit {
   async invalidate(serverId?: string): Promise<void> {
     await this.cache.invalidate(serverId);
     if (serverId) this.sql.invalidate(serverId);
+    this.transports.retire(serverId);
     this.searchIndex = null;
     const evt = serverId ? { kind: "server" as const, serverId } : { kind: "servers" as const };
     await this.bus.publish(evt);
@@ -203,10 +208,24 @@ export class RouterService implements OnModuleInit {
         result: {
           protocolVersion: "2024-11-05",
           serverInfo: { name: "mavio-mcp", version: "0.1.0-mvp" },
-          capabilities: { tools: {} },
+          capabilities: {
+            tools: {},
+            ...((await this.offersResources(principal)) ? { resources: { subscribe: Boolean(sessionId) } } : {}),
+          },
           ...(surface === "meta" ? { instructions: META_SURFACE_INSTRUCTIONS } : {}),
         },
       };
+    }
+
+    if (frame.method === "ping") return { jsonrpc: "2.0", id: frame.id ?? null, result: {} };
+
+    if (frame.method?.startsWith("resources/")) {
+      try {
+        const result = await this.handleResources(frame.method, (frame.params ?? {}) as { uri?: unknown }, principal, sessionId);
+        return { jsonrpc: "2.0", id: frame.id ?? null, result };
+      } catch (err) {
+        return rpcErrorFrame(frame.id, err);
+      }
     }
 
     if (frame.method === "tools/list") {
@@ -225,6 +244,33 @@ export class RouterService implements OnModuleInit {
     }
 
     return errorFrame(frame.id, -32601, `method not supported: ${frame.method ?? "?"}`);
+  }
+
+  private async handleResources(method: string, params: { uri?: unknown }, principal?: Principal, sessionId?: string): Promise<unknown> {
+    switch (method) {
+      case "resources/list":
+        return { resources: await this.resources.list(await this.loadServers(), principal, sessionId) };
+      case "resources/templates/list":
+        // An upstream template cannot be filled in inside an encoded URI.
+        return { resourceTemplates: [] };
+      case "resources/read":
+        return this.resources.read(parseResourceUri(params.uri), principal, sessionId);
+      case "resources/subscribe":
+        await this.subscriptions.subscribe(parseResourceUri(params.uri), principal, sessionId);
+        return {};
+      case "resources/unsubscribe":
+        await this.subscriptions.unsubscribe(parseResourceUri(params.uri), principal, sessionId);
+        return {};
+      default:
+        throw new RpcError(-32601, `method not supported: ${method}`);
+    }
+  }
+
+  private async offersResources(principal: Principal | undefined): Promise<boolean> {
+    for (const s of await this.loadServers()) {
+      if (resourceSettings(s) && (await this.resources.mayRead(principal, s))) return true;
+    }
+    return false;
   }
 
   /** Which tool list this caller gets (ADR-029). Tools can be called by name in either. */
@@ -381,7 +427,7 @@ export class RouterService implements OnModuleInit {
     try {
       const reply = await withTimeout(
         (async () => {
-          session = await this.transports.open(effective.transport);
+          session = await this.transports.acquire(effective.transport, { owner: serverId });
           return session.send({ jsonrpc: "2.0", id: `probe-${started}`, method: "tools/list", params: {} });
         })(),
         PROBE_TIMEOUT_MS,
@@ -630,7 +676,9 @@ export class RouterService implements OnModuleInit {
     const target = effective;
     const started = process.hrtime.bigint();
     let outcome: "ok" | "error" | "circuit_open" = "ok";
-    let capturedDispatch: DispatchResult | null = null;
+    // What the backend said, and what the caller got after plugins had their turn.
+    let capturedDispatch = null as DispatchResult | null;
+    let answered: DispatchResult | null = null;
     let capturedError: Error | null = null;
     const capture: DispatchCapture = {};
     let schemaDiff: SchemaDiff | null = null;
@@ -640,12 +688,15 @@ export class RouterService implements OnModuleInit {
       const dispatched = await withSpan(
         `mavio.router.call ${serverId}.${toolName}`,
         () =>
-          this.breaker.execute(
-            accountKey,
-            () => this.dispatchByKind(target, toolName, schema, args, capture),
-            // The backend was never called, so this must not cut it off for everyone else.
-            isRequestBuildFailure,
-          ),
+          this.throughPlugins({ server: serverId, tool: toolName, arguments: args }, principal, async (finalArgs) => {
+            capturedDispatch = await this.breaker.execute(
+              accountKey,
+              () => this.dispatchByKind(target, toolName, schema, finalArgs, capture, processScope(sessionId, principal)),
+              // The backend was never called, so this must not cut it off for everyone else.
+              isRequestBuildFailure,
+            );
+            return capturedDispatch;
+          }),
         {
           kind: SpanKind.SERVER,
           attributes: {
@@ -656,9 +707,9 @@ export class RouterService implements OnModuleInit {
           },
         },
       );
-      capturedDispatch = dispatched;
+      answered = dispatched;
       outcome = dispatched.isError ? "error" : "ok";
-      if (dispatched.isError) {
+      if (capturedDispatch?.isError) {
         this.metrics.upstreamErrors.inc({ server: serverId, kind: descriptor.transport.type });
       } else if (tool.outputSchema && dispatched.comparable && describesStatus(tool.outputSchema, dispatched.comparable.status)) {
         schemaDiff = diffAgainstSchema(tool.outputSchema, dispatched.comparable.value);
@@ -682,7 +733,7 @@ export class RouterService implements OnModuleInit {
       };
       return clientResponse;
     } catch (err) {
-      if (!isRequestBuildFailure(err)) {
+      if (!isRequestBuildFailure(err) && !(err instanceof PluginError)) {
         this.metrics.upstreamErrors.inc({ server: serverId, kind: descriptor.transport.type });
       }
       capturedError = err instanceof Error ? err : new Error(String(err));
@@ -706,7 +757,7 @@ export class RouterService implements OnModuleInit {
       );
       if (spaceCtx) this.metrics.spaceInvocations.inc({ app: spaceCtx.appId, outcome });
       if (sessionId) {
-        const responseJson = capturedDispatch ? JSON.stringify(capturedDispatch.result) : "";
+        const responseJson = answered ? JSON.stringify(answered.result) ?? "" : "";
         this.mcpSessions.recordOutcome(sessionId, outcome !== "ok", responseJson.length);
       }
       this.audit.log({
@@ -723,13 +774,13 @@ export class RouterService implements OnModuleInit {
         false;
       // Drift alone does not store a trace: the call succeeded, and keeping its
       // body is what trace.enabled opts in to. The metric always counts it.
-      if (traceEnabled || capturedError || capturedDispatch?.isError || capturedDispatch?.unreadable) {
-        const failStage = failStageOf(capturedError, capturedDispatch, schemaDiff);
+      if (traceEnabled || capturedError || answered?.isError || capturedDispatch?.unreadable) {
+        const failStage = failStageOf(capturedError, capturedDispatch, schemaDiff, answered);
         const hop: HopRecord = {
           stage: descriptor.transport.type,
           startedAt: new Date(Date.now() - latencyMs).toISOString(),
           durationMs: latencyMs,
-          outcome: capturedError || capturedDispatch?.isError ? "error" : "ok",
+          outcome: capturedError || answered?.isError ? "error" : "ok",
         };
         void this.traces
           .insert({
@@ -740,8 +791,8 @@ export class RouterService implements OnModuleInit {
             clientRequest: { args, ...origin },
             backendRequest: capturedDispatch?.backendRequest ?? capture.backendRequest ?? {},
             backendResponse: capturedDispatch?.backendResponse ?? (capturedError ? { error: capturedError.message } : {}),
-            clientResponse: capturedDispatch
-              ? { result: capturedDispatch.result, isError: capturedDispatch.isError }
+            clientResponse: answered
+              ? { result: answered.result, isError: answered.isError }
               : { error: capturedError?.message ?? "unknown" },
             hops: [hop],
             failStage,
@@ -751,6 +802,39 @@ export class RouterService implements OnModuleInit {
           })
           .catch((err: unknown) => this.traceFailures.record(err));
       }
+    }
+  }
+
+  /**
+   * Plugin middleware runs around the dispatch, inside authorization and outside
+   * the circuit breaker: a plugin sees only allowed calls, and its own failures
+   * never count against the backend.
+   */
+  private async throughPlugins(
+    call: { server: string; tool: string; arguments: Record<string, unknown> },
+    principal: Principal | undefined,
+    dispatch: (args: Record<string, unknown>) => Promise<DispatchResult>,
+  ): Promise<DispatchResult> {
+    if (!this.plugins.intercepts) return dispatch(call.arguments);
+    let dispatched: DispatchResult | undefined;
+    let upstreamError: { err: unknown } | undefined;
+    try {
+      const outcome = await this.plugins.intercept(
+        { ...call, principal: principal ? { id: principal.id, type: principal.type } : null },
+        async (args) => {
+          try {
+            dispatched = await dispatch(args);
+          } catch (err) {
+            upstreamError = { err };
+            throw err;
+          }
+          return { result: dispatched.result, isError: dispatched.isError };
+        },
+      );
+      return { ...dispatched, result: outcome.result, isError: outcome.isError };
+    } catch (err) {
+      // An error that crossed to the plugin and back has lost its type.
+      throw upstreamError ? upstreamError.err : err;
     }
   }
 
@@ -767,6 +851,7 @@ export class RouterService implements OnModuleInit {
     schema: Record<string, unknown>,
     args: Record<string, unknown>,
     capture: DispatchCapture,
+    scope?: string,
   ): Promise<DispatchResult> {
     const httpMeta = schema["x-mavio-http"] as { method: string; path: string } | undefined;
     const sqlMeta = schema["x-mavio-sql"] as
@@ -808,7 +893,7 @@ export class RouterService implements OnModuleInit {
       };
       return { result, isError: Array.isArray(result.errors) && result.errors.length > 0 };
     }
-    return this.dispatchNativeMcp(descriptor, toolName, args, capture);
+    return this.dispatchNativeMcp(descriptor, toolName, args, capture, scope);
   }
 
   private async dispatchOpenApi(
@@ -871,11 +956,12 @@ export class RouterService implements OnModuleInit {
     toolName: string,
     args: Record<string, unknown>,
     capture: DispatchCapture,
+    scope?: string,
   ): Promise<DispatchResult> {
     capture.backendRequest = { method: "tools/call", params: { name: toolName, arguments: args } };
     let session: Session | undefined;
     try {
-      session = await this.transports.open(descriptor.transport);
+      session = await this.transports.acquire(descriptor.transport, { owner: descriptor.id, scope });
       const forwarded: MCPFrame = {
         jsonrpc: "2.0",
         id: Date.now(),
@@ -916,13 +1002,20 @@ function metaToolDefinitions(): ToolDefinition[] {
 }
 
 /** ADR-020: the first stage at which the call went wrong, or null when it did not. */
-function failStageOf(error: Error | null, dispatched: DispatchResult | null, drift: SchemaDiff | null): FailStage | null {
+function failStageOf(
+  error: Error | null,
+  dispatched: DispatchResult | null,
+  drift: SchemaDiff | null,
+  answered: DispatchResult | null,
+): FailStage | null {
   if (error) {
-    if (isRequestBuildFailure(error)) return "transform_request";
+    if (isRequestBuildFailure(error) || (error instanceof PluginError && !dispatched)) return "transform_request";
     // Dispatch had returned, so the backend did its part.
     return dispatched ? "transform_response" : "backend";
   }
   if (dispatched?.isError) return "backend";
+  // Only a plugin can turn a good answer, or no call at all, into an error.
+  if (answered?.isError) return dispatched ? "transform_response" : "transform_request";
   if (dispatched?.unreadable) return "transform_response";
   return drift ? "schema_validate" : null;
 }

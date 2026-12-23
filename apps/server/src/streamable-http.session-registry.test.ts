@@ -90,22 +90,20 @@ describe("StreamableHttpSessionRegistry", () => {
     expect(result).toBeUndefined();
   });
 
-  it("pushNotification bumps lastSeenAt, extending TTL for push-only sessions", async () => {
+  it("a push does not extend the TTL, a touch does", async () => {
     const r = new StreamableHttpSessionRegistry();
-    const sid = await r.create();
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const pushed = await r.create();
+    const touched = await r.create();
 
-    const pushedAt = Date.now();
-    vi.spyOn(Date, "now").mockReturnValue(pushedAt);
-    await r.pushNotification(sid, { jsonrpc: "2.0", method: "keepalive" } as any);
-    vi.restoreAllMocks();
+    now.mockReturnValue(1_060_000);
+    await r.pushNotification(pushed, { jsonrpc: "2.0", method: "m" } as any);
+    r.touch(touched);
+    now.mockRestore();
 
-    // Not yet expired relative to the push time.
-    expect(await r.reapExpired(pushedAt + SESSION_TTL_MS)).toBe(0);
-    expect(await r.has(sid)).toBe(true);
-
-    // Expired once past TTL from the push time.
-    expect(await r.reapExpired(pushedAt + SESSION_TTL_MS + 1)).toBe(1);
-    expect(await r.has(sid)).toBe(false);
+    expect(await r.reapExpired(1_000_000 + SESSION_TTL_MS + 1)).toBe(1);
+    expect(await r.has(pushed)).toBe(false);
+    expect(await r.has(touched)).toBe(true);
   });
 
   it("detachPushStream nulls stream but keeps session", async () => {

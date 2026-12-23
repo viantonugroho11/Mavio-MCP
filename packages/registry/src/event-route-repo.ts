@@ -104,6 +104,8 @@ export class EventRouteRepository {
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
           name: input.name,
+          source_type: input.sourceType,
+          principal_id: input.principalId,
           match: JSON.stringify(input.match),
           mcp_target: JSON.stringify(input.mcpTarget),
           schema_ref: input.schemaRef ?? null,

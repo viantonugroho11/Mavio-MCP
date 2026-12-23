@@ -1,5 +1,6 @@
 import { Controller, Delete, Get, Headers, Req, Res, UseGuards } from "@nestjs/common";
 import type { Request, Response } from "express";
+import type { Principal } from "@mavio/core";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
 import { McpAuthGuard } from "./mcp-auth.guard.js";
 
@@ -10,12 +11,12 @@ export class StreamableHttpController {
 
   @Get()
   async stream(
-    @Req() req: Request,
+    @Req() req: Request & { principal?: Principal },
     @Res() res: Response,
     @Headers("mcp-session-id") sessionId: string | undefined,
     @Headers("last-event-id") lastEventId: string | undefined,
   ): Promise<void> {
-    if (!sessionId || !(await this.registry.has(sessionId))) {
+    if (!sessionId || !(await this.registry.ownedBy(sessionId, req.principal?.id))) {
       res.status(404).end();
       return;
     }
@@ -30,6 +31,7 @@ export class StreamableHttpController {
     const ping = setInterval(() => {
       try {
         res.write(`: keep-alive\n\n`);
+        this.registry.touch(sessionId);
       } catch {
         /* stream closed */
       }
@@ -43,10 +45,11 @@ export class StreamableHttpController {
 
   @Delete()
   async terminate(
+    @Req() req: Request & { principal?: Principal },
     @Res() res: Response,
     @Headers("mcp-session-id") sessionId: string | undefined,
   ): Promise<void> {
-    if (!sessionId || !(await this.registry.has(sessionId))) {
+    if (!sessionId || !(await this.registry.ownedBy(sessionId, req.principal?.id))) {
       res.status(404).end();
       return;
     }

@@ -1,7 +1,7 @@
 import WebSocket from "ws";
 import type { MCPFrame, TransportDescriptor } from "@mavio/core";
 import { bearerHeaderFromAuth, MavioError } from "@mavio/core";
-import type { Session, Transport } from "./index.js";
+import type { Session, SessionEvents, Transport } from "./index.js";
 
 interface Pending {
   resolve: (frame: MCPFrame) => void;
@@ -14,14 +14,18 @@ class WsSession implements Session {
   private closed = false;
   private ws: WebSocket;
 
-  constructor(url: string, headers: Record<string, string>, subprotocol?: string) {
+  constructor(url: string, headers: Record<string, string>, subprotocol?: string, private readonly events: SessionEvents = {}) {
     this.ws = new WebSocket(url, subprotocol ? [subprotocol] : undefined, { headers });
     this.ready = new Promise<void>((resolve, reject) => {
       this.ws.once("open", () => resolve());
       this.ws.once("error", (err) => reject(err));
     });
+    this.ready.catch(() => undefined); // reported by send()
     this.ws.on("message", (raw) => this.handleMessage(raw.toString()));
-    this.ws.on("close", () => this.failAll(new MavioError("ws closed", "TRANSPORT_CLOSED")));
+    this.ws.on("close", () => {
+      this.failAll(new MavioError("ws closed", "TRANSPORT_CLOSED"));
+      this.events.onClose?.();
+    });
     this.ws.on("error", (err) => this.failAll(err instanceof Error ? err : new Error(String(err))));
   }
 
@@ -33,7 +37,10 @@ class WsSession implements Session {
       console.warn("[ws] bad frame:", err);
       return;
     }
-    if (frame.id === undefined || frame.id === null) return;
+    if (frame.id === undefined || frame.id === null) {
+      if (frame.method) this.events.onNotification?.(frame);
+      return;
+    }
     const p = this.pending.get(frame.id);
     if (p) {
       this.pending.delete(frame.id);
@@ -75,7 +82,7 @@ class WsSession implements Session {
 export class WsTransport implements Transport {
   readonly kind = "ws" as const;
 
-  async open(descriptor: TransportDescriptor): Promise<Session> {
+  async open(descriptor: TransportDescriptor, events?: SessionEvents): Promise<Session> {
     if (descriptor.type !== "ws") {
       throw new MavioError("wrong descriptor for ws transport", "TRANSPORT_MISMATCH");
     }
@@ -83,6 +90,6 @@ export class WsTransport implements Transport {
       ...(descriptor.headers ?? {}),
       ...bearerHeaderFromAuth(descriptor.auth),
     };
-    return new WsSession(descriptor.url, headers, descriptor.subprotocol);
+    return new WsSession(descriptor.url, headers, descriptor.subprotocol, events);
   }
 }

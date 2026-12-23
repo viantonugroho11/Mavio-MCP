@@ -114,6 +114,23 @@ Mirror an existing MCP server.
 
 Exactly one of `--stdio`, `--http`, `--sse`.
 
+### `mavio bridge`
+
+Serve a stdio MCP server over Streamable HTTP. Needs no Mavio server, database or Redis.
+
+```bash
+mavio bridge -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+```
+-p, --port <port>   Default 4100
+--host <host>       Default 127.0.0.1
+--token <token>     Require this bearer token (or set MAVIO_BRIDGE_TOKEN)
+```
+
+Clients connect to `http://127.0.0.1:4100/mcp`. Each client session gets its own process. The server sees your shell's environment without the `MAVIO_*` variables.
+Set a token before listening on another address: anyone who can reach the port can use the server.
+
 ### `mavio plugin`
 
 ```bash

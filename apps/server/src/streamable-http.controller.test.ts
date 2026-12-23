@@ -73,14 +73,14 @@ describe("StreamableHttpController", () => {
   describe("DELETE /mcp", () => {
     it("returns 404 when session absent", async () => {
       const res = mkRes();
-      await controller.terminate(res, undefined);
+      await controller.terminate(mkReq(), res, undefined);
       expect(res.status).toHaveBeenCalledWith(404);
     });
 
     it("returns 200 and removes session", async () => {
       const sid = await registry.create();
       const res = mkRes();
-      await controller.terminate(res, sid);
+      await controller.terminate(mkReq(), res, sid);
       expect(res.status).toHaveBeenCalledWith(200);
       expect(await registry.has(sid)).toBe(false);
     });

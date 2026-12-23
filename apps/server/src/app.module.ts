@@ -16,6 +16,8 @@ import { SseController } from "./sse.controller.js";
 import { HealthModule, HealthProber } from "./health.module.js";
 import { RouterController } from "./router.controller.js";
 import { RouterService } from "./router.service.js";
+import { ResourcesService } from "./resources.service.js";
+import { ResourceSubscriptions } from "./resource-subscriptions.js";
 import { BuiltinRegistration } from "./builtin.registration.js";
 import { ServersController } from "./servers.controller.js";
 import { ServerAccountsController } from "./server-accounts.controller.js";
@@ -46,7 +48,9 @@ import { VaultAdminController } from "./vault-admin.controller.js";
 import { EventsController } from "./events.controller.js";
 import { EventDispatcherService } from "./event-dispatcher.service.js";
 import { EventBridgeSupervisor } from "./event-bridge.supervisor.js";
-import { EVENT_CONSUMER_REGISTRY, EventConsumerRegistry } from "./event-consumer.js";
+import type { MavioConfig } from "@mavio/config";
+import { CONSUMER_FACTORIES, consumerFactories, type ConsumerFactories } from "./event-consumer.js";
+import { MAVIO_CONFIG } from "./config.module.js";
 import { StreamableHttpController } from "./streamable-http.controller.js";
 import { StreamableHttpSessionRegistry } from "./streamable-http.session-registry.js";
 import { RedisStreamableSessionStore } from "./redis-streamable-session-store.js";
@@ -131,6 +135,8 @@ class AppBootstrapService implements OnModuleInit {
   providers: [
     UserCredentialsService,
     RouterService,
+    ResourcesService,
+    ResourceSubscriptions,
     BuiltinRegistration,
     ApiKeyGuard,
     RbacGuard,
@@ -149,8 +155,9 @@ class AppBootstrapService implements OnModuleInit {
     EventDispatcherService,
     EventBridgeSupervisor,
     {
-      provide: EVENT_CONSUMER_REGISTRY,
-      useFactory: (): EventConsumerRegistry => new EventConsumerRegistry(),
+      provide: CONSUMER_FACTORIES,
+      inject: [MAVIO_CONFIG],
+      useFactory: (config: MavioConfig): ConsumerFactories => consumerFactories(config.events),
     },
     AppBootstrapService,
     RetentionService,

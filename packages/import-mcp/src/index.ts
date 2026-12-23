@@ -44,6 +44,9 @@ export async function importMcp(input: McpMirrorOptions): Promise<McpMirrorBluep
       capabilities?: Record<string, unknown>;
     };
 
+    // Some servers refuse requests until they get this; plain HTTP ones may answer it with an error.
+    await session.send({ jsonrpc: "2.0", method: "notifications/initialized" }).catch(() => undefined);
+
     const listRes = await session.send({
       jsonrpc: "2.0",
       id: 2,

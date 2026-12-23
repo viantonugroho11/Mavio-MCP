@@ -7,40 +7,47 @@ import type {
   TransportDescriptor,
 } from "@mavio/core";
 
-export const MAVIO_API_VERSION = "1.0.0";
+/** 2.0.0: plugins run in their own process and declare what they need in package.json. */
+export const MAVIO_API_VERSION = "2.0.0";
 
-export type PluginPermission =
-  | "read:config"
-  | "write:config"
-  | "read:registry"
-  | "write:registry"
-  | "network"
-  | "read:secrets";
+/**
+ * What an administrator agrees to when enabling a plugin.
+ * - `tool:intercept`: see, change and block tool calls and their results.
+ * - `network`: open network connections.
+ */
+export type PluginPermission = "tool:intercept" | "network";
 
 export interface PluginContributes {
+  /** Names of the importers `activate` registers. */
   importers?: string[];
-  transports?: string[];
+  /** Names of the middleware `activate` registers, in the order they run. */
   middleware?: string[];
-  auth?: string[];
-  ui?: string[];
+}
+
+/** The `mavio` field of a plugin's package.json. Read without running the plugin. */
+export interface PluginManifest {
+  /** Semver range of the plugin API, such as `^2.0.0`. */
+  mavioApi: string;
+  contributes?: PluginContributes;
   permissions?: PluginPermission[];
 }
 
-export interface PluginManifest {
-  name: string;
-  version: string;
-  mavioApi: string;
-  description?: string;
-  contributes?: PluginContributes;
+/** What a plugin's entry file exports, as `mavioPlugin` or as the default export. */
+export interface PluginModule {
   activate: (ctx: PluginContext) => void | Promise<void>;
-  deactivate?: (ctx: PluginContext) => void | Promise<void>;
+  deactivate?: () => void | Promise<void>;
 }
+
+/** Transports a plugin may return. None of them runs a program or reads a server secret. */
+export type ImporterTransport = Extract<
+  TransportDescriptor,
+  { type: "http" | "graphql" | "sse" | "ws" | "streamable-http" }
+>;
 
 export interface ImporterBlueprint {
   serverName: string;
   serverVersion: string;
-  sourceType: string;
-  transport: TransportDescriptor;
+  transport: ImporterTransport;
   capabilities: ServerCapabilities;
 }
 
@@ -49,32 +56,28 @@ export interface Importer<TInput = unknown> {
   run(input: TInput): Promise<ImporterBlueprint>;
 }
 
-export interface TransportAdapter {
-  readonly kind: TransportDescriptor["type"];
-  open(descriptor: TransportDescriptor): Promise<TransportSession>;
+/** Everything here crosses a process boundary as JSON. */
+export interface InterceptedCall {
+  server: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+  principal: { id: string; type: string } | null;
 }
 
-export interface TransportSession {
-  send(frame: MCPFrame): Promise<MCPFrame | AsyncIterable<MCPFrame>>;
-  close(): Promise<void>;
+export interface CallOutcome {
+  result: unknown;
+  isError: boolean;
 }
 
-export interface MiddlewareContext {
-  principal: Principal;
-  server: ServerDescriptor;
-  tool?: ToolDefinition;
-  frame: MCPFrame;
-}
-
+/**
+ * Runs around a tool call that has passed authorization. Call `next` at most
+ * once, with changed arguments if needed, or return without it to block the
+ * call. Throwing fails the call.
+ */
 export type Middleware = (
-  ctx: MiddlewareContext,
-  next: () => Promise<MCPFrame>,
-) => Promise<MCPFrame>;
-
-export interface AuthProvider {
-  readonly name: string;
-  resolve(headers: Record<string, string | string[] | undefined>): Promise<Principal | null>;
-}
+  call: InterceptedCall,
+  next: (args?: Record<string, unknown>) => Promise<CallOutcome>,
+) => Promise<CallOutcome>;
 
 /**
  * Upstream credential provider — knows how to obtain and refresh a
@@ -135,41 +138,19 @@ export interface UpstreamCredentialProvider {
   inject(token: UpstreamCredential): DispatchInjection;
 }
 
-export interface ImporterRegistry {
-  register(importer: Importer): void;
-  list(): Importer[];
-}
-
-export interface TransportRegistry {
-  register(adapter: TransportAdapter): void;
-  list(): TransportAdapter[];
-}
-
-export interface MiddlewareRegistry {
-  register(mw: Middleware): void;
-  list(): Middleware[];
-}
-
-export interface AuthRegistry {
-  register(provider: AuthProvider): void;
-  list(): AuthProvider[];
-}
-
 export interface PluginLogger {
-  info(msg: string, meta?: Record<string, unknown>): void;
-  warn(msg: string, meta?: Record<string, unknown>): void;
-  error(msg: string, meta?: Record<string, unknown>): void;
+  info(msg: string): void;
+  warn(msg: string): void;
+  error(msg: string): void;
 }
 
 export interface PluginContext {
-  readonly manifest: PluginManifest;
   readonly mavioApi: string;
   readonly log: PluginLogger;
-  readonly importers: ImporterRegistry;
-  readonly transports: TransportRegistry;
-  readonly middleware: MiddlewareRegistry;
-  readonly auth: AuthRegistry;
+  /** `plugins.config.<package name>` from mavio.config.yaml. */
   readonly config: Readonly<Record<string, unknown>>;
+  registerImporter(importer: Importer): void;
+  registerMiddleware(name: string, middleware: Middleware): void;
 }
 
 export type {

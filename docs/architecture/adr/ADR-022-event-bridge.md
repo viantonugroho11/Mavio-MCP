@@ -97,14 +97,24 @@ marketplace, multi-region cache).
   optional. No hard dependency on any single broker.
 
 ## Implementation status (2026-12-23)
-Webhook ingress shipped, with approval, HMAC and schema checks. No Kafka or NATS adapter is registered, and the egress bus is not built.
+Webhook ingress, Kafka and NATS consumers, and Redis Streams egress are built.
+
+- Each approved Kafka or NATS route has one consumer group (or JetStream durable), shared by all replicas. Route changes apply
+  without a restart.
+- A message is acknowledged once its tool call was attempted, successful or not. It waits and is tried again only when the
+  tool certainly did not run: breaker open, rate limited, account not connected, server not approved, or database unavailable.
+  A replica that dies during a call causes that message to be handled twice.
+- The subject must be stored by a JetStream stream. `events.nats.jetstream: false` reads plain subjects, where
+  messages can be lost.
+- Egress uses Redis Streams with `Last-Event-ID` resume on `/mcp/sse`. NATS or Kafka as the notification bus is not planned.
 
 ## Action Items
 1. [ ] Spike: measure current SSE reconnect gap on a killed replica (baseline).
 2. [x] Draft `event_routes` migration + registry API.
 3. [x] Prototype webhook ingress (HMAC + JSON Schema validate) → `tools/call`.
-4. [ ] Prototype Redis Streams egress with `last-event-id` resume.
-5. [ ] Decide bus default (Redis Streams vs NATS JetStream) after spike.
+4. [x] Redis Streams egress with `last-event-id` resume.
+5. [x] Bus default: Redis Streams.
 6. [x] Update RBAC scopes: `event:route.submit`, `event:route.approve`,
        `event:publish`.
-7. [ ] Follow-up ADR if Kafka native ingress demanded (revisit Option C).
+7. [x] Kafka and NATS consumers.
+8. [ ] Dead-letter topic for messages whose call failed. Failures are in the audit log and traces.

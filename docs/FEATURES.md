@@ -49,13 +49,15 @@ Downstream (Mavio → MCP clients):
 
 | Route | Transport | Notes |
 |---|---|---|
+| `POST`, `GET`, `DELETE /mcp` | Streamable HTTP | Sessions, resumable streams, resource subscriptions |
 | `POST /mcp` | HTTP-JSON | Default; accepts a `?sid=` to fanout onto SSE |
 | `GET /mcp/sse` | Server-Sent Events | Emits `event: endpoint` first; per-call fanout via `sid` |
 | `WS /mcp/ws` | WebSocket | Full-duplex; 15s ping keep-alive |
 
 Upstream (Mavio → backend MCP servers), from `@mavio/transport`:
 
-- `stdio` — child process
+- `stdio` — child process, reused between calls
+- `streamable-http` — MCP Streamable HTTP
 - `http` — HTTP-JSON to a base URL
 - `sse` — classic MCP HTTP+SSE (endpoint + response frames)
 - `ws` — WebSocket (`WsTransport` / `WsSession`)
@@ -124,7 +126,7 @@ Actions defined in `@mavio/rbac`:
 
 ```
 workspace:admin · project:read · project:write · server:read · server:write
-server:invoke · server:admin · tool:invoke · plugin:install
+server:invoke · server:admin · tool:invoke · resource:read · plugin:install
 config:write · audit:read
 ```
 
@@ -150,6 +152,11 @@ Remote engines fail closed with a 2s default `AbortController` timeout.
 - Schema-tree component (`apps/web`) renders JSON Schema properties: type, required, format, enum, description, nested object/array.
 - Tool explorer with search filter + raw JSON toggle.
 - Snapshot diff at `/servers/:id/history`.
+
+## Events
+
+- Webhooks, Kafka topics and NATS subjects can run tools. Routes need approval and run with the rights of the principal they name.
+- Replicas share the work, and route changes apply without a restart. See [event routes](API.md#event-routes).
 
 ## Observability
 
@@ -178,13 +185,29 @@ Table `audit_logs`. Hooks:
 | `auth.logout` | user | session id |
 | `rbac.deny` | any | `required` action + `reason` |
 | `tool.invoke` | any | `outcome`/`durationMs`, always in `finally` |
+| `resource.read` | any | server and URI |
 
 Query: `GET /api/audit?actor=&action=&outcome=&since=&limit=` — guarded by `audit:read`.
 
 ## Extensibility
 
-- **Plugin manager** — discovers `node_modules/@mavio-plugin/*`, semver-gates `manifest.mavioApi` vs host `MAVIO_API_VERSION="1.0.0"`.
-- **SDK** — `@mavio/sdk` exports `PluginManifest`, `PluginContext`, `Importer`, `TransportAdapter`, `Middleware`, `AuthProvider`.
+- **Plugin manager** — discovers `node_modules/@mavio-plugin/*` and runs each enabled plugin in its own restricted process. See [plugin limits](../SECURITY.md).
+- **SDK** — `@mavio/sdk`, API `2.0.0`. A plugin can add importers and middleware around tool calls. It declares them in `package.json`:
+
+  ```json
+  { "mavio": { "mavioApi": "^2.0.0", "contributes": { "middleware": ["redact"] }, "permissions": ["tool:intercept"] } }
+  ```
+
+  ```ts
+  export const mavioPlugin: PluginModule = {
+    activate(ctx) {
+      ctx.registerMiddleware("redact", async (_call, next) => {
+        const { result, isError } = await next();
+        return { result: JSON.parse(JSON.stringify(result).replaceAll(/\b\d{16}\b/g, "[card]")), isError };
+      });
+    },
+  };
+  ```
 - **State store** — DB-backed by default; `InMemoryStateStore` for tests.
 - **CLI** — `mavio plugin list|enable|disable`.
 - **Marketplace** — `@mavio/marketplace`:

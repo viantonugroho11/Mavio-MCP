@@ -694,8 +694,12 @@ export interface PluginView {
   name: string;
   version: string;
   enabled: boolean;
+  status: "disabled" | "running" | "failed" | "needs_approval" | "incompatible" | "not_installed";
+  error: string | null;
   mavioApi: string;
-  contributes: Record<string, unknown>;
+  contributes: { importers?: string[]; middleware?: string[] };
+  permissions: string[];
+  networkEnforced: boolean;
   activatedAt: string | null;
 }
 export const listPlugins = (): Promise<PluginView[]> => getJson("/api/plugins", "plugins");
