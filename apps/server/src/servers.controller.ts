@@ -1,11 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import type { ServerCapabilities, ServerDescriptor } from "@mavio/core";
 import { Actions } from "@mavio/rbac";
 import { Registry } from "@mavio/registry";
 import { REGISTRY } from "./registry.module.js";
 import { ApiKeyGuard } from "./auth.guard.js";
-import { RbacGuard, RequirePermission } from "./rbac.guard.js";
+import { RbacGuard, RequireListPermission, RequirePermission, serverInBody, serverParam, workspaceFilter } from "./rbac.guard.js";
 import { RouterService } from "./router.service.js";
 import type { UserCredentialSpec } from "./upstream-auth.module.js";
 import { resourceSettings, type ResourceSettings } from "./resources.service.js";
@@ -20,21 +20,21 @@ export class ServersController {
   ) {}
 
   @Get()
-  @RequirePermission(Actions.ServerRead)
-  list(@Query("status") status?: string): Promise<ServerDescriptor[]> {
+  @RequireListPermission(Actions.ServerRead)
+  list(@Req() req: Request, @Query("status") status?: string): Promise<ServerDescriptor[]> {
     const allowed = new Set(["pending", "approved", "rejected", "any"]);
     const filter = status && allowed.has(status) ? (status as "pending" | "approved" | "rejected" | "any") : "approved";
-    return this.registry.list({ approvalStatus: filter });
+    return this.registry.list({ approvalStatus: filter, workspaceId: workspaceFilter(req) });
   }
 
   @Get(":id")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerRead, serverParam())
   get(@Param("id") id: string): Promise<ServerDescriptor> {
     return this.registry.get(id);
   }
 
   @Get(":id/capabilities")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerRead, serverParam())
   async capabilities(@Param("id") id: string): Promise<ServerCapabilities | { tools: [] }> {
     return (await this.registry.latestCapabilities(id)) ?? { tools: [] };
   }
@@ -48,7 +48,7 @@ export class ServersController {
    * principal with the `admin` role.
    */
   @Post()
-  @RequirePermission(Actions.ServerAdmin)
+  @RequirePermission(Actions.ServerAdmin, serverInBody)
   async register(@Body() body: ServerDescriptor): Promise<ServerDescriptor> {
     const result = await this.registry.register({ ...body, autoApprove: true });
     await this.router.invalidate(body.id);
@@ -61,7 +61,7 @@ export class ServersController {
    * snapshots are untouched. Needs `server:admin`.
    */
   @Put(":id/user-credential-spec")
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerAdmin, serverParam())
   async setUserCredentialSpec(
     @Param("id") id: string,
     @Body() body: UserCredentialSpec | null,
@@ -77,7 +77,7 @@ export class ServersController {
 
   /** Offer the resources of an upstream MCP server to clients (ADR-028), or stop doing so. */
   @Put(":id/resources")
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerAdmin, serverParam())
   async setResources(@Param("id") id: string, @Body() body: ResourceSettings): Promise<{ ok: true; resources: ResourceSettings | null }> {
     if (typeof body?.enabled !== "boolean") throw new BadRequestException("enabled must be true or false");
     const { pollSeconds } = body;
@@ -97,7 +97,7 @@ export class ServersController {
   }
 
   @Delete(":id")
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerAdmin, serverParam())
   async remove(@Param("id") id: string): Promise<{ ok: true }> {
     await this.registry.unregister(id);
     await this.router.invalidate(id);

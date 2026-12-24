@@ -7,6 +7,7 @@ WORKDIR /app
 RUN corepack enable
 
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.json ./
+COPY patches ./patches
 COPY apps ./apps
 COPY packages ./packages
 

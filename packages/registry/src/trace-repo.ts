@@ -36,6 +36,7 @@ export interface TraceRecord extends TraceInput {
 }
 
 export interface TraceFilter {
+  workspaceId?: string;
   serverId?: string;
   toolName?: string;
   failStage?: FailStage | "any";
@@ -130,6 +131,7 @@ export class TraceRepository {
 
   async list(filter: TraceFilter = {}): Promise<TraceRecord[]> {
     let q = this.db.selectFrom("invocation_traces").selectAll();
+    if (filter.workspaceId) q = q.where("workspace_id", "=", filter.workspaceId);
     if (filter.serverId) q = q.where("server_id", "=", filter.serverId);
     if (filter.toolName) q = q.where("tool_name", "=", filter.toolName);
     if (filter.failStage && filter.failStage !== "any") {

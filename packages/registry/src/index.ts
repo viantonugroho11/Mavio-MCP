@@ -272,13 +272,13 @@ export class Registry {
     }));
   }
 
-  async getSnapshot(id: string): Promise<{ version: string; capabilities: ServerCapabilities } | null> {
+  async getSnapshot(id: string): Promise<{ serverId: string; version: string; capabilities: ServerCapabilities } | null> {
     const row = await this.db
       .selectFrom("capability_snapshots")
       .selectAll()
       .where("id", "=", id)
       .executeTakeFirst();
-    return row ? { version: row.version, capabilities: row.capabilities as ServerCapabilities } : null;
+    return row ? { serverId: row.server_id, version: row.version, capabilities: row.capabilities as ServerCapabilities } : null;
   }
 
   private toDescriptor(row: {

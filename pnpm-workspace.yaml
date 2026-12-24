@@ -21,6 +21,6 @@ overrides:
   parse5: "^8.1.1"
   protobufjs: "^7.6.6"
   vite: "^6.4.6"
-  # nextra 4.6 schemas break under zod >=4.2 (children validation); keep its own zod 4.1.
-  "nextra>zod": "4.1.13"
-  "nextra-theme-docs>zod": "4.1.13"
+  zod: "^4.6.7"
+patchedDependencies:
+  nextra-theme-docs@4.6.1: patches/nextra-theme-docs@4.6.1.patch

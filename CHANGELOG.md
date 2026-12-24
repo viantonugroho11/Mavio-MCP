@@ -4,6 +4,18 @@ All notable changes to Mavio-MCP land here. Format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+- With OPA or Cedar, policies now get the `workspace`, `project` and `server` for server, import, playground and Space endpoints, where
+  most of them used to get an empty resource. For lists the policy is asked twice: for everything, then for the caller's workspace.
+
+### Fixed
+- Roles limited to a workspace, project, server or tool work on the admin API. They got `403` on almost every endpoint, including for
+  administrators whose role came from the sign-in policy. What still needs an unlimited role is listed in [docs/API.md](docs/API.md#rbac).
+- Comparing two snapshots checks that both belong to the server in the path.
+
+### Security
+- Updated `zod` in the documentation site.
+
 ## [1.15.0] — 2026-12-23
 
 ### Upgrade notes

@@ -16,7 +16,7 @@ import { Actions, type Action, type PolicyEngine } from "@mavio/rbac";
 import type { TraceRecord, FailStage } from "@mavio/registry";
 import { REDACTED, TraceRepository } from "@mavio/registry";
 import { ApiKeyGuard } from "./auth.guard.js";
-import { RbacGuard, RequirePermission } from "./rbac.guard.js";
+import { RbacGuard, RequireListPermission, workspaceFilter } from "./rbac.guard.js";
 import { POLICY_ENGINE } from "./rbac.module.js";
 import { TRACE_REPO } from "./trace.module.js";
 import { RouterService } from "./router.service.js";
@@ -31,8 +31,9 @@ export class TraceController {
   ) {}
 
   @Get()
-  @RequirePermission(Actions.ServerRead)
+  @RequireListPermission(Actions.ServerRead)
   async list(
+    @Req() req: Request,
     @Query("server") server?: string,
     @Query("tool") tool?: string,
     @Query("failStage") failStage?: string,
@@ -41,6 +42,7 @@ export class TraceController {
     @Query("limit") limit?: string,
   ): Promise<TraceRecord[]> {
     return this.repo.list({
+      workspaceId: workspaceFilter(req),
       serverId: server,
       toolName: tool,
       failStage: failStage as FailStage | "any" | undefined,

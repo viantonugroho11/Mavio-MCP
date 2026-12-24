@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { sql, type Kysely, type RawBuilder } from "kysely";
 import type { Database } from "./schema.js";
 
 export interface PlaygroundRun {
@@ -12,6 +12,10 @@ export interface PlaygroundRun {
   status: "ok" | "error";
   invokedAt: Date;
 }
+
+/** Runs do not store a workspace; it is that of their server. */
+const inWorkspace = (id: string): RawBuilder<boolean> =>
+  sql<boolean>`server_id IN (SELECT id FROM servers WHERE workspace_id = ${id})`;
 
 export class PlaygroundRepository {
   constructor(private readonly db: Kysely<Database>) {}
@@ -33,15 +37,18 @@ export class PlaygroundRepository {
     return this.toRun(row);
   }
 
-  async list(filter: { serverId?: string; limit?: number } = {}): Promise<PlaygroundRun[]> {
+  async list(filter: { workspaceId?: string; serverId?: string; limit?: number } = {}): Promise<PlaygroundRun[]> {
     let q = this.db.selectFrom("playground_runs").selectAll().orderBy("invoked_at", "desc").limit(filter.limit ?? 50);
+    if (filter.workspaceId) q = q.where(inWorkspace(filter.workspaceId));
     if (filter.serverId) q = q.where("server_id", "=", filter.serverId);
     const rows = await q.execute();
     return rows.map((r) => this.toRun(r));
   }
 
-  async get(id: string): Promise<PlaygroundRun | null> {
-    const row = await this.db.selectFrom("playground_runs").selectAll().where("id", "=", id).executeTakeFirst();
+  async get(id: string, workspaceId?: string): Promise<PlaygroundRun | null> {
+    let q = this.db.selectFrom("playground_runs").selectAll().where("id", "=", id);
+    if (workspaceId) q = q.where(inWorkspace(workspaceId));
+    const row = await q.executeTakeFirst();
     return row ? this.toRun(row) : null;
   }
 

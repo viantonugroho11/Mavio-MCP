@@ -186,6 +186,13 @@ make a message run twice, so use tools that tolerate it.
 
 ## RBAC
 
+A role limited to a workspace covers the servers, imports, snapshots, traces, playground runs and Space apps of that
+workspace. Lists show only those. These need a role assigned without a workspace:
+
+- Approving, registering, changing or deleting a `stdio` server, because it runs a command on the Mavio host.
+- Everything that covers the whole server: principals, roles, API keys, local users, sign-in and upstream providers, the
+  vault, plugins, event routes, MCP sessions and the audit log.
+
 | Method | Path | Guard | Notes |
 |---|---|---|---|
 | GET | `/api/rbac/principals` | `workspace:admin` | — |

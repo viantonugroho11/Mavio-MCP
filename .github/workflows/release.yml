@@ -15,10 +15,6 @@ permissions:
   contents: read
   packages: write
 
-env:
-  # The SEA blob must be built by the same Node version it is injected into.
-  SEA_NODE_VERSION: "22.19.0"
-
 jobs:
   images:
     runs-on: ubuntu-latest
@@ -73,59 +69,39 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-  binaries:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            os: linux
-          - runner: macos-latest
-            os: darwin
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.29.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.SEA_NODE_VERSION }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter mavio-mcp... build
+  binaries-linux:
+    uses: ./.github/workflows/release-binaries.yml
+    with:
+      runner: ubuntu-latest
+      os: linux
+      ref: ${{ inputs.tag || github.ref }}
 
-      - name: Build x64 and arm64 binaries
-        working-directory: apps/cli
-        run: |
-          set -euo pipefail
-          for arch in x64 arm64; do
-            dir="node-v${SEA_NODE_VERSION}-${{ matrix.os }}-${arch}"
-            curl -fsSL "https://nodejs.org/dist/v${SEA_NODE_VERSION}/${dir}.tar.gz" | tar -xz -C "$RUNNER_TEMP"
-            SEA_ARCH="$arch" SEA_NODE="$RUNNER_TEMP/$dir/bin/node" ./scripts/build-sea.sh release
-            mv "release/mavio-${{ matrix.os }}-${arch}" release/mavio
-            tar -czf "release/mavio-${{ matrix.os }}-${arch}.tar.gz" -C release mavio
-            rm release/mavio
-          done
-          ls -la release
+  binaries-macos:
+    uses: ./.github/workflows/release-binaries.yml
+    with:
+      runner: macos-latest
+      os: darwin
+      ref: ${{ inputs.tag || github.ref }}
 
-      - name: Smoke test the native binary
-        working-directory: apps/cli
-        run: |
-          native=$([ "$(uname -m)" = x86_64 ] && echo x64 || echo arm64)
-          tar -xzf "release/mavio-${{ matrix.os }}-${native}.tar.gz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/mavio" --version
-          MAVIO_HOME="$RUNNER_TEMP/home" "$RUNNER_TEMP/mavio" init
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: binaries-${{ matrix.os }}
-          path: apps/cli/release/*.tar.gz
+  # GitHub cancels a job that gets no runner within about 15 minutes. Arm64 Macs
+  # run out at times, so build on an Intel one instead; either builds both CPUs.
+  # The run is still marked failed, because the first job was.
+  binaries-macos-fallback:
+    needs: [binaries-macos]
+    if: always() && needs.binaries-macos.result != 'success'
+    uses: ./.github/workflows/release-binaries.yml
+    with:
+      runner: macos-26-intel
+      os: darwin
+      ref: ${{ inputs.tag || github.ref }}
 
   github-release:
-    needs: [images, binaries]
+    needs: [images, binaries-linux, binaries-macos, binaries-macos-fallback]
+    if: >-
+      always()
+      && needs.images.result == 'success'
+      && needs.binaries-linux.result == 'success'
+      && (needs.binaries-macos.result == 'success' || needs.binaries-macos-fallback.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -156,7 +132,8 @@ jobs:
           fi
 
   npm:
-    needs: [binaries]
+    # `mavio up` pulls the images of its own version. The binaries are not needed.
+    needs: [images]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -178,12 +155,10 @@ jobs:
       - name: Publish mavio-mcp
         working-directory: apps/cli
         env:
+          # npm signs in through this workflow's identity (trusted publishing) and
+          # uses the token only when npmjs.com does not trust this workflow.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::warning::NPM_TOKEN is not set; skipping npm publish."
-            exit 0
-          fi
           version=$(node -p "require('./package.json').version")
           if npm view "mavio-mcp@$version" version >/dev/null 2>&1; then
             echo "mavio-mcp@$version is already published."

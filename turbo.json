@@ -27,7 +27,9 @@
       ],
       "env": [
         "TEST_POSTGRES_URL",
-        "TEST_REDIS_URL"
+        "TEST_REDIS_URL",
+        "TEST_KAFKA_BROKERS",
+        "TEST_NATS_URL"
       ],
       "outputs": [
         "coverage/**"
@@ -44,7 +46,9 @@
       ],
       "env": [
         "TEST_POSTGRES_URL",
-        "TEST_REDIS_URL"
+        "TEST_REDIS_URL",
+        "TEST_KAFKA_BROKERS",
+        "TEST_NATS_URL"
       ]
     }
   }

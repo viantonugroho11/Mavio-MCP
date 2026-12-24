@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -143,7 +143,11 @@ describe.skipIf(!url)("ResourceSubscriptions, two replicas on one Redis", () => 
     const round = async () => { await subs.tick(); await Promise.all((subs as any).jobs.values()); };
     return { subs, round };
   }
-  const change = () => writeFile(join(dir, "file"), randomUUID());
+  /** In one step: emptying and then filling the file can be seen as two changes. */
+  const change = async () => {
+    await writeFile(join(dir, "next"), randomUUID());
+    await rename(join(dir, "next"), join(dir, "file"));
+  };
   const asked = async (method: string) => (await readFile(join(dir, "log"), "utf8")).split("\n").filter((l) => l === method).length;
   const file = { serverId: "files", uri: "file:///a b" };
   const fileUri = formatResourceUri(file);

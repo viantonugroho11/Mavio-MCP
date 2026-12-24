@@ -8,7 +8,7 @@ import type { Kysely } from "kysely";
 import { REGISTRY_DB } from "./registry.module.js";
 import { RouterService } from "./router.service.js";
 import { ApiKeyGuard } from "./auth.guard.js";
-import { RbacGuard, RequirePermission } from "./rbac.guard.js";
+import { RbacGuard, RequireListPermission, RequirePermission, workspaceFilter } from "./rbac.guard.js";
 
 interface InvokeBody {
   server: string;
@@ -29,7 +29,7 @@ export class PlaygroundController {
   }
 
   @Post("invoke")
-  @RequirePermission(Actions.ToolInvoke)
+  @RequirePermission(Actions.ToolInvoke, (req: Request) => ({ server: String(req.body?.server).split("@")[0], tool: String(req.body?.tool) }))
   async invoke(
     @Body() body: InvokeBody,
     @Req() req: Request & { principal?: Principal },
@@ -51,20 +51,22 @@ export class PlaygroundController {
   }
 
   @Get("runs")
-  @RequirePermission(Actions.ServerRead)
-  async list(@Query("server") server?: string): Promise<unknown> {
-    return this.repo.list({ serverId: server });
+  @RequireListPermission(Actions.ServerRead)
+  async list(@Req() req: Request, @Query("server") server?: string): Promise<unknown> {
+    return this.repo.list({ workspaceId: workspaceFilter(req), serverId: server });
   }
 
   @Get("runs/export")
-  @RequirePermission(Actions.ServerRead)
+  @RequireListPermission(Actions.ServerRead)
   async export(
+    @Req() req: Request,
     @Res() res: Response,
     @Query("server") server?: string,
     @Query("format") format?: string,
     @Query("limit") limit?: string,
   ): Promise<void> {
     const runs = await this.repo.list({
+      workspaceId: workspaceFilter(req),
       serverId: server,
       limit: limit ? Math.min(Number(limit), 1000) : 500,
     });
@@ -82,18 +84,18 @@ export class PlaygroundController {
   }
 
   @Get("runs/:id")
-  @RequirePermission(Actions.ServerRead)
-  async get(@Param("id") id: string): Promise<unknown> {
-    return this.repo.get(id);
+  @RequireListPermission(Actions.ServerRead)
+  async get(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
+    return this.repo.get(id, workspaceFilter(req));
   }
 
   @Post("runs/:id/replay")
-  @RequirePermission(Actions.ToolInvoke)
+  @RequireListPermission(Actions.ToolInvoke)
   async replay(
     @Param("id") id: string,
     @Req() req: Request & { principal?: Principal },
   ): Promise<{ runId: string; latencyMs: number; response: unknown; replayedFrom: string }> {
-    const original = await this.repo.get(id);
+    const original = await this.repo.get(id, workspaceFilter(req));
     if (!original) throw new NotFoundException(`run ${id} not found`);
     const args = (original.arguments ?? {}) as Record<string, unknown>;
     const started = Date.now();

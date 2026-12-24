@@ -29,6 +29,14 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      kafka:
+        image: apache/kafka:4.4.0
+        ports: ["9092:9092"]
+        options: >-
+          --health-cmd "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 20
     env:
       MAVIO_DB_URL: postgres://mavio:mavio@localhost:5432/mavio
       MAVIO_REDIS_URL: redis://localhost:6379
@@ -36,6 +44,8 @@ jobs:
       # must contain "test": those tests drop its schema.
       TEST_POSTGRES_URL: postgres://mavio:mavio@localhost:5432/mavio_test
       TEST_REDIS_URL: redis://localhost:6379
+      TEST_KAFKA_BROKERS: localhost:9092
+      TEST_NATS_URL: nats://localhost:4222
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -50,6 +60,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: psql "$MAVIO_DB_URL" -c 'CREATE DATABASE mavio_test'
+      # Not a service: those cannot pass the flag that turns on JetStream.
+      - run: docker run -d -p 4222:4222 nats:2-alpine -js
       - run: pnpm test
       - run: pnpm --filter @mavio/web exec playwright install --with-deps chromium
       - run: pnpm --filter @mavio/web test:e2e

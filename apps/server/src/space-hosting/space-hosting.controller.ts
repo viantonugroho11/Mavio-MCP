@@ -23,7 +23,7 @@ import { Actions, type PolicyEngine } from "@mavio/rbac";
 import { NotFoundError } from "@mavio/core";
 import { canViewApp, hostedSpaceContext, SpaceRepository, type SpaceApp } from "@mavio/registry";
 import { ApiKeyGuard } from "../auth.guard.js";
-import { RbacGuard, RequirePermission } from "../rbac.guard.js";
+import { ownWorkspace, RbacGuard, RequirePermission } from "../rbac.guard.js";
 import { POLICY_ENGINE, SPACE_REPO } from "../rbac.module.js";
 import { AuditService } from "../audit.module.js";
 import { BUNDLE_LIMITS, BundleRejected } from "./bundle-check.js";
@@ -137,7 +137,7 @@ export class SpaceHostingController {
   /** Uploads a tar bundle as a new, inactive version. Body is the raw archive. */
   @Post("api/space/apps/:id/bundle")
   @UseGuards(ApiKeyGuard, RbacGuard)
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async upload(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -175,7 +175,7 @@ export class SpaceHostingController {
 
   @Post("api/space/apps/:id/bundle/:version/activate")
   @UseGuards(ApiKeyGuard, RbacGuard)
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async activate(@Param("id") id: string, @Param("version") version: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -195,7 +195,7 @@ export class SpaceHostingController {
   /** Returns the frame URL for the caller. Owner or approver only in this slice. */
   @Get("api/space/apps/:id/frame-url")
   @UseGuards(ApiKeyGuard, RbacGuard)
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async frameUrl(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -215,7 +215,7 @@ export class SpaceHostingController {
   /** Sets the approval mode of one tool. Owner or approver only (ADR-034). */
   @Post("api/space/apps/:id/tools/:tool/approval")
   @UseGuards(ApiKeyGuard, RbacGuard)
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async setApproval(@Param("id") id: string, @Param("tool") tool: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);

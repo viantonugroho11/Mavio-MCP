@@ -149,14 +149,15 @@ fetching the runtime on demand. B is a good first step but does not deliver
 - **Easier:** install in one line; no repo or pnpm needed; upgrades with
   `mavio upgrade`; migrations never forgotten.
 - **Harder:** a release now publishes to GHCR, npm and GitHub Releases;
-  a failed publish step needs a re-run. npm needs an `NPM_TOKEN` secret.
+  a failed publish step needs a re-run. npm trusts `release.yml`
+  itself (trusted publishing); an `NPM_TOKEN` secret is only a fallback.
 - **Behavior change:** CLI commands other than `init`/`up`/`doctor` call the
   server over HTTP instead of opening the database directly.
 - **Security:** curl-to-shell is opt-in and verified by checksum; npm
   publishes with provenance.
 
 ## Implementation status (2026-12-23)
-The Docker runtime, binaries and `install.sh` shipped. npm publishing is configured but has not succeeded yet. The native runtime is open.
+The Docker runtime, binaries and `install.sh` shipped. npm publishing works since v1.15.0. The native runtime is open.
 
 ## Action Items
 1. [x] Server: auto-migrate on boot with advisory lock; `MAVIO_AUTO_MIGRATE`.

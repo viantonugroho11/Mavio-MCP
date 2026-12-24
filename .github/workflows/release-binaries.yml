@@ -1,0 +1,67 @@
+name: Release binaries
+
+# Builds the x64 and arm64 `mavio` binaries for one OS. Called by release.yml.
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      os:
+        description: "linux or darwin"
+        type: string
+        required: true
+      ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # The SEA blob must be built by the same Node version it is injected into.
+  SEA_NODE_VERSION: "22.19.0"
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.SEA_NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter mavio-mcp... build
+
+      - name: Build x64 and arm64 binaries
+        working-directory: apps/cli
+        run: |
+          set -euo pipefail
+          for arch in x64 arm64; do
+            dir="node-v${SEA_NODE_VERSION}-${{ inputs.os }}-${arch}"
+            curl -fsSL "https://nodejs.org/dist/v${SEA_NODE_VERSION}/${dir}.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+            SEA_ARCH="$arch" SEA_NODE="$RUNNER_TEMP/$dir/bin/node" ./scripts/build-sea.sh release
+            mv "release/mavio-${{ inputs.os }}-${arch}" release/mavio
+            tar -czf "release/mavio-${{ inputs.os }}-${arch}.tar.gz" -C release mavio
+            rm release/mavio
+          done
+          ls -la release
+
+      - name: Smoke test the native binary
+        working-directory: apps/cli
+        run: |
+          native=$([ "$(uname -m)" = x86_64 ] && echo x64 || echo arm64)
+          tar -xzf "release/mavio-${{ inputs.os }}-${native}.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/mavio" --version
+          MAVIO_HOME="$RUNNER_TEMP/home" "$RUNNER_TEMP/mavio" init
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ inputs.os }}
+          path: apps/cli/release/*.tar.gz

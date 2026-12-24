@@ -30,7 +30,7 @@ import { resolvePrincipalFromRequest } from "./principal-resolver.js";
 import { RouterService, type AccountProbeResult } from "./router.service.js";
 import type { RbacRepository } from "@mavio/registry";
 import { ApiKeyGuard } from "./auth.guard.js";
-import { RbacGuard, RequirePermission } from "./rbac.guard.js";
+import { RbacGuard, RequirePermission, serverParam } from "./rbac.guard.js";
 import {
   redactOverrides,
   restoreMaskedSecrets,
@@ -62,14 +62,14 @@ export class ServerAccountsController {
   ) {}
 
   @Get()
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerRead, serverParam())
   async list(@Param("id") id: string): Promise<AccountView[]> {
     await this.registry.get(id);
     return (await this.registry.accounts.list(id)).map(view);
   }
 
   @Post()
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerAdmin, serverParam())
   async create(
     @Param("id") id: string,
     @Body() body: { label?: unknown; transportOverrides?: unknown },
@@ -81,7 +81,7 @@ export class ServerAccountsController {
   }
 
   @Patch(":accountId")
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerAdmin, serverParam())
   async update(
     @Param("id") id: string,
     @Param("accountId") accountId: string,
@@ -112,7 +112,7 @@ export class ServerAccountsController {
    * and runs tools/list. Upstream failures are returned as ok=false, not as HTTP errors.
    */
   @Post(":accountId/test")
-  @RequirePermission(Actions.ServerRead, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerRead, serverParam())
   async test(
     @Param("id") id: string,
     @Param("accountId") accountId: string,
@@ -126,7 +126,7 @@ export class ServerAccountsController {
   }
 
   @Delete(":accountId")
-  @RequirePermission(Actions.ServerAdmin, (req: Request) => ({ server: String(req.params.id) }))
+  @RequirePermission(Actions.ServerAdmin, serverParam())
   async remove(@Param("id") id: string, @Param("accountId") accountId: string): Promise<{ ok: true }> {
     await guard(() => this.registry.accounts.remove(id, accountId));
     return { ok: true };
