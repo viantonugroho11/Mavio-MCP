@@ -18,7 +18,7 @@ import type { Principal } from "@mavio/core";
 import { Actions, type PolicyEngine } from "@mavio/rbac";
 import { SpaceRepository, SpaceScopeError, type SpaceApp, type SpaceAppType } from "@mavio/registry";
 import { ApiKeyGuard } from "./auth.guard.js";
-import { RbacGuard, RequirePermission } from "./rbac.guard.js";
+import { ownWorkspace, RbacGuard, RequirePermission } from "./rbac.guard.js";
 import { POLICY_ENGINE, SPACE_REPO } from "./rbac.module.js";
 import { AuditService } from "./audit.module.js";
 
@@ -87,7 +87,7 @@ export class SpaceAdminController {
   ) {}
 
   @Get("apps")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async listApps(@Req() req: Request): Promise<{ apps: SpaceApp[]; canApprove: boolean }> {
     const p = principalOf(req);
     const canApprove = await this.canApprove(p);
@@ -96,7 +96,7 @@ export class SpaceAdminController {
   }
 
   @Post("apps")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async createApp(@Body() body: CreateAppBody, @Req() req: Request): Promise<{ app: SpaceApp; clientSecret?: string }> {
     const p = principalOf(req);
     const input = parseCreateApp(body ?? {});
@@ -109,7 +109,7 @@ export class SpaceAdminController {
   }
 
   @Get("apps/:id")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async getApp(@Param("id") id: string, @Req() req: Request) {
     const { app } = await this.loadManaged(id, req);
     const [secrets, grants] = await Promise.all([this.space.listSecrets(app.id), this.space.listGrantsForApp(app.id)]);
@@ -117,7 +117,7 @@ export class SpaceAdminController {
   }
 
   @Post("apps/:id/secrets")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async issueSecret(@Param("id") id: string, @Req() req: Request): Promise<{ clientSecret: string }> {
     const { app, principal } = await this.loadManaged(id, req);
     const clientSecret = await this.guardScope(() => this.space.issueSecret(app.id));
@@ -127,7 +127,7 @@ export class SpaceAdminController {
 
   @Delete("apps/:id/secrets/:secretId")
   @HttpCode(204)
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async revokeSecret(@Param("id") id: string, @Param("secretId") secretId: string, @Req() req: Request): Promise<void> {
     const { app, principal } = await this.loadManaged(id, req);
     await this.space.revokeSecret(app.id, secretId);
@@ -136,7 +136,7 @@ export class SpaceAdminController {
 
   @Delete("apps/:id/grants/:grantId")
   @HttpCode(204)
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async revokeAppGrant(@Param("id") id: string, @Param("grantId") grantId: string, @Req() req: Request): Promise<void> {
     const { app, principal } = await this.loadManaged(id, req);
     const grant = await this.space.getGrant(grantId);
@@ -146,7 +146,7 @@ export class SpaceAdminController {
   }
 
   @Post("apps/:id/status")
-  @RequirePermission(Actions.SpaceAppApprove)
+  @RequirePermission(Actions.SpaceAppApprove, ownWorkspace)
   async setStatus(@Param("id") id: string, @Body() body: { status?: unknown }, @Req() req: Request): Promise<{ app: SpaceApp }> {
     const p = principalOf(req);
     const app = await this.loadInWorkspace(id, p);
@@ -159,7 +159,7 @@ export class SpaceAdminController {
   }
 
   @Post("apps/:id/destructive")
-  @RequirePermission(Actions.SpaceAppApprove)
+  @RequirePermission(Actions.SpaceAppApprove, ownWorkspace)
   async setDestructive(@Param("id") id: string, @Body() body: { allowed?: unknown }, @Req() req: Request): Promise<{ app: SpaceApp }> {
     const p = principalOf(req);
     const app = await this.loadInWorkspace(id, p);

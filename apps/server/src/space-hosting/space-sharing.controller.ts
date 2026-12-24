@@ -19,7 +19,7 @@ import type { Principal } from "@mavio/core";
 import { Actions, type PolicyEngine } from "@mavio/rbac";
 import { canViewApp, RbacRepository, SpaceRepository, SpaceScopeError, type SpaceApp } from "@mavio/registry";
 import { ApiKeyGuard } from "../auth.guard.js";
-import { RbacGuard, RequirePermission } from "../rbac.guard.js";
+import { ownWorkspace, RbacGuard, RequirePermission } from "../rbac.guard.js";
 import { POLICY_ENGINE, RBAC_REPO, SPACE_REPO } from "../rbac.module.js";
 import { AuditService } from "../audit.module.js";
 import { RouterService } from "../router.service.js";
@@ -65,7 +65,7 @@ export class SpaceSharingController {
   // ---- owner settings -------------------------------------------------------
 
   @Put(":id/visibility")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async setVisibility(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -80,7 +80,7 @@ export class SpaceSharingController {
   }
 
   @Put(":id/delegation")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async setDelegation(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -100,7 +100,7 @@ export class SpaceSharingController {
   }
 
   @Get(":id/shares")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async listShares(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -109,7 +109,7 @@ export class SpaceSharingController {
   }
 
   @Post(":id/shares")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async addShare(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -127,7 +127,7 @@ export class SpaceSharingController {
   }
 
   @Delete(":id/shares/:email")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async removeShare(@Param("id") id: string, @Param("email") email: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -141,7 +141,7 @@ export class SpaceSharingController {
 
   /** Viewer asks for access. Idempotent while a request is pending. */
   @Post(":id/access-requests")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async requestAccess(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -157,7 +157,7 @@ export class SpaceSharingController {
   }
 
   @Get(":id/access-requests")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async listRequests(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const p = principalOf(req);
@@ -166,7 +166,7 @@ export class SpaceSharingController {
   }
 
   @Post(":id/access-requests/:requestId/decide")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async decideRequest(
     @Param("id") id: string,
     @Param("requestId") requestId: string,
@@ -200,7 +200,7 @@ export class SpaceSharingController {
    * Confirmation follows the same 428 rule as raw calls.
    */
   @Post(":id/action")
-  @RequirePermission(Actions.SpaceAppCreate)
+  @RequirePermission(Actions.SpaceAppCreate, ownWorkspace)
   async runAction(@Param("id") id: string, @Req() req: Request): Promise<unknown> {
     assertEnabled();
     const viewer = principalOf(req);

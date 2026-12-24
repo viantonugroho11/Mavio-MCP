@@ -14,7 +14,7 @@ import type { PluginManager } from "@mavio/plugin";
 import { MavioMetrics } from "@mavio/observability";
 import { REGISTRY, TRANSPORT_MANAGER } from "./registry.module.js";
 import { ApiKeyGuard } from "./auth.guard.js";
-import { RbacGuard, RequirePermission } from "./rbac.guard.js";
+import { importInBody, RbacGuard, RequireListPermission, RequirePermission, serverParam, workspaceFilter } from "./rbac.guard.js";
 import { RouterService } from "./router.service.js";
 import { METRICS } from "./observability.module.js";
 import { AuditService } from "./audit.module.js";
@@ -193,7 +193,7 @@ export class ImportsController {
    * code before any admin review" hole from ADR-021.
    */
   @Post("openapi")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importOpenapi(
     @Body() body: ImportOpenApiBody,
     @Req() req: Request,
@@ -219,7 +219,7 @@ export class ImportsController {
   }
 
   @Post("sql")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importSql(
     @Body() body: ImportSqlBody,
     @Req() req: Request,
@@ -252,19 +252,19 @@ export class ImportsController {
   }
 
   @Post("mongodb")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importMongodb(@Body() body: ImportNosqlBody, @Req() req: Request): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
     return this.registerNosql("mongodb", req, body);
   }
 
   @Post("redis")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importRedis(@Body() body: ImportNosqlBody, @Req() req: Request): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
     return this.registerNosql("redis", req, body);
   }
 
   @Post("kafka")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importKafka(@Body() body: ImportNosqlBody, @Req() req: Request): Promise<{ ok: true; approvalStatus: string; snapshotDeferred: true }> {
     return this.registerNosql("kafka", req, body);
   }
@@ -296,7 +296,7 @@ export class ImportsController {
   }
 
   @Post("graphql")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importGraphql(
     @Body() body: ImportGraphqlBody,
     @Req() req: Request,
@@ -322,7 +322,7 @@ export class ImportsController {
   }
 
   @Post("mcp")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importMcpMirror(
     @Body() body: ImportMcpBody,
     @Req() req: Request,
@@ -349,7 +349,7 @@ export class ImportsController {
 
   /** An importer from a plugin (ADR-008). Like the others, it runs only once an administrator approves. */
   @Post("plugin")
-  @RequirePermission(Actions.ServerImportSubmit)
+  @RequirePermission(Actions.ServerImportSubmit, importInBody)
   async importPlugin(
     @Body() body: ImportPluginBody,
     @Req() req: Request,
@@ -479,13 +479,13 @@ export class ImportsController {
   }
 
   @Get("pending")
-  @RequirePermission(Actions.ServerApprove)
-  async listPending(): Promise<unknown[]> {
-    return this.registry.list({ approvalStatus: "pending" });
+  @RequireListPermission(Actions.ServerApprove)
+  async listPending(@Req() req: Request): Promise<unknown[]> {
+    return this.registry.list({ approvalStatus: "pending", workspaceId: workspaceFilter(req) });
   }
 
   @Post(":id/approve")
-  @RequirePermission(Actions.ServerApprove)
+  @RequirePermission(Actions.ServerApprove, serverParam())
   async approve(
     @Param("id") id: string,
     @Req() req: Request,
@@ -531,7 +531,7 @@ export class ImportsController {
   }
 
   @Post(":id/reject")
-  @RequirePermission(Actions.ServerApprove)
+  @RequirePermission(Actions.ServerApprove, serverParam())
   async reject(
     @Param("id") id: string,
     @Body() body: { reason?: string },

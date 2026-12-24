@@ -46,8 +46,8 @@ to start, because a deployment that signs in through OIDC or a proxy does not ne
 **Update 2026-12-23:** implemented on branch `feat/reliability-phase2`. `apps/cli` and `plugin` still
 have no tests. The new tests exposed defects that were fixed along the way: OpenAPI specs with a
 relative server URL or `$ref` bodies, per-user credentials never reaching the backend, and `scope`
-being ignored on role assignments. Still open: a role scoped to a workspace is refused by every admin
-endpoint that names no resource, and `SIGTERM` drops calls in flight.
+being ignored on role assignments. Both gaps left open then are closed: `SIGTERM` waits for calls
+in flight (v1.15.0), and roles scoped to a workspace work on the admin API (next release).
 
 ## Phase 3: finish what is started
 
